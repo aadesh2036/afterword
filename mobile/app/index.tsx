@@ -1,31 +1,18 @@
-import { Link } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
-import {
-  ArrowRight,
-  BookPlus,
-  CalendarDays,
-  ChevronRight,
-  Eye,
-  EyeOff,
-  List,
-  LogOut,
-  Mic,
-  UserRound,
-} from 'lucide-react-native';
+import { UserRound } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, TouchableOpacity, Modal, Text, View } from 'react-native';
-import {
-  BookInfo,
-  Brand,
-  Button,
-  Copy,
-  Field,
-  Heading,
-  Page,
-  ui,
-  palette as c,
-} from '../components/JournalUI';
+import { BookInfo, Brand, Heading, Page, ui, palette as c } from '../components/JournalUI';
 import { Dashboard, Navigation, Recall, type Tab } from '../components/JournalHome';
+import {
+  Account,
+  CreateBook,
+  EntryDetails,
+  JournalEntries,
+  LibraryShelf,
+} from '../components/LibraryViews';
+import { AuthView } from '../components/AuthView';
+import { Welcome } from '../components/Welcome';
 import { Reading } from '../components/Reading';
 import { ApiError, list, request, type Book, type Entry, type Reader } from '../services/journal';
 
@@ -52,7 +39,7 @@ export default function Home() {
   const [password, setPassword] = useState('');
   const [tab, setTab] = useState<Tab>('Home');
   const [adding, setAdding] = useState(false);
-  const [visible, setVisible] = useState(false);
+  const [welcome, setWelcome] = useState(true);
   const [profile, setProfile] = useState(false);
   function go(next: Tab) {
     setTab(next);
@@ -84,7 +71,10 @@ export default function Home() {
   useEffect(() => {
     SecureStore.getItemAsync(key)
       .then(async (token) => {
-        if (token) setData(await library(token));
+        if (token) {
+          setData(await library(token));
+          setSignup(false);
+        }
       })
       .catch(async (error) => {
         if (error instanceof ApiError && error.status === 401)
@@ -100,7 +90,6 @@ export default function Home() {
     const { token } = await request<{ token: string }>('/auth/login', '', credentials);
     setPassword('');
     setSignup(false);
-    setVisible(false);
     await SecureStore.setItemAsync(key, token);
     setData(await library(token));
   }
@@ -133,90 +122,34 @@ export default function Home() {
     void run(enter);
   }
 
+  if (welcome) return <Welcome continueReading={() => setWelcome(false)} />;
   if (busy)
     return (
       <Page>
-        <View style={{ flex: 1, justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color={c.forest} />
-        </View>
-      </Page>
-    );
-  if (!data)
-    return (
-      <Page>
         <Brand />
-        <View style={{ gap: 6, marginTop: 12 }}>
-          <Heading>{signup ? 'Start your reading journal' : 'Welcome back'}</Heading>
-          <Text style={ui.small}>a companion for the curious mind</Text>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 }}>
+          <ActivityIndicator size="large" color={c.forest} />
+          <Text accessibilityLiveRegion="polite" style={ui.body}>
+            Opening your journal…
+          </Text>
         </View>
-        <View style={{ gap: 8 }}>
-          <Text style={ui.label}>Email</Text>
-          <Field
-            value={email}
-            onChangeText={setEmail}
-            placeholder="you@example.com"
-            autoCapitalize="none"
-            autoComplete="email"
-            keyboardType="email-address"
-          />
-        </View>
-        <View style={{ gap: 8 }}>
-          <Text style={ui.label}>Password</Text>
-          <View style={{ justifyContent: 'center' }}>
-            <Field
-              value={password}
-              onChangeText={setPassword}
-              placeholder="Password"
-              secureTextEntry={!visible}
-              style={{ paddingRight: 55 }}
-              autoComplete={signup ? 'new-password' : 'current-password'}
-              maxLength={256}
-              returnKeyType="done"
-              onSubmitEditing={submit}
-            />
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={visible ? 'Hide password' : 'Show password'}
-              style={{ position: 'absolute', right: 2, padding: 14 }}
-              onPress={() => setVisible(!visible)}
-            >
-              {visible ? <EyeOff color={c.ink} /> : <Eye color={c.ink} />}
-            </TouchableOpacity>
-          </View>
-          <Text style={ui.small}>Use at least 15 characters.</Text>
-        </View>
-        <Button
-          title={signup ? 'Create account' : 'Sign in'}
-          icon={<ArrowRight color={c.paper} />}
-          onPress={submit}
-        />
-        <Button
-          light
-          title={signup ? 'Sign in instead' : 'Create an account'}
-          onPress={() => {
-            setVisible(false);
-            setSignup(!signup);
-          }}
-        />
-        {__DEV__ && (
-          <Link href="/smoke" style={[ui.small, { textAlign: 'center', padding: 10 }]}>
-            Device checks
-          </Link>
-        )}
       </Page>
     );
 
-  const groups = new Map<string, Entry[]>();
-  for (const entry of data.entries) {
-    const label =
-      entry.chapter ||
-      new Date(entry.createdAt).toLocaleDateString(undefined, {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      });
-    groups.set(label, [...(groups.get(label) ?? []), entry]);
-  }
+  if (!data)
+    return (
+      <AuthView
+        signup={signup}
+        email={email}
+        password={password}
+        setEmail={setEmail}
+        setPassword={setPassword}
+        switchMode={() => setSignup(!signup)}
+        submit={submit}
+        back={() => setWelcome(true)}
+      />
+    );
+
   const creating = adding || !book;
   return (
     <Page
@@ -237,123 +170,58 @@ export default function Home() {
             justifyContent: 'center',
           }}
         >
-          <UserRound color={c.forest} size={27} />
+          <UserRound color={c.forest} size={26} />
         </TouchableOpacity>
       </Brand>
       {profile ? (
-        <>
-          <Heading>Account</Heading>
-          <Copy>{data.reader.email}</Copy>
-          <Button light title="Back" onPress={() => setProfile(false)} />
-          <Button
-            icon={<LogOut color={c.paper} />}
-            title="Sign out"
-            onPress={() =>
-              run(async () => {
-                await request('/auth/logout', data.token, {}, 'POST');
-                await SecureStore.deleteItemAsync(key);
-                setTitle('');
-                setAuthor('');
-                go('Home');
-                setData(undefined);
-              })
-            }
-          />
-        </>
+        <Account
+          reader={data.reader}
+          back={() => setProfile(false)}
+          signOut={() =>
+            run(async () => {
+              await request('/auth/logout', data.token, {}, 'POST');
+              await SecureStore.deleteItemAsync(key);
+              setTitle('');
+              setAuthor('');
+              setSelected(undefined);
+              go('Home');
+              setData(undefined);
+            })
+          }
+        />
       ) : creating ? (
-        <>
-          <Heading>Start a book journal</Heading>
-          <Field placeholder="Book title" value={title} maxLength={300} onChangeText={setTitle} />
-          <Field
-            placeholder="Author (optional)"
-            value={author}
-            maxLength={200}
-            onChangeText={setAuthor}
-          />
-          <Text style={ui.label}>Group entries by</Text>
-          <View style={ui.row}>
-            <View style={{ flex: 1 }}>
-              <Button
-                light={chapters}
-                title="Date"
-                icon={<CalendarDays size={19} color={chapters ? c.ink : c.paper} />}
-                onPress={() => setChapters(false)}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button
-                light={!chapters}
-                title="Chapter"
-                icon={<List size={19} color={chapters ? c.paper : c.ink} />}
-                onPress={() => setChapters(true)}
-              />
-            </View>
-          </View>
-          <Button
-            title="Create journal"
-            icon={<BookPlus color={c.paper} />}
-            onPress={() => run(() => choose())}
-          />
-          {book && <Button light title="Cancel" onPress={() => setAdding(false)} />}
-        </>
+        <CreateBook
+          title={title}
+          author={author}
+          chapters={chapters}
+          setTitle={setTitle}
+          setAuthor={setAuthor}
+          setChapters={setChapters}
+          create={() => run(() => choose())}
+          cancel={book ? () => setAdding(false) : undefined}
+        />
       ) : tab === 'Home' ? (
         <Dashboard book={book} count={data.entries.length} go={go} start={setMode} />
       ) : tab === 'Library' ? (
+        <LibraryShelf
+          books={data.books}
+          current={book}
+          add={() => setAdding(true)}
+          choose={(id) => run(() => choose(id))}
+        />
+      ) : tab === 'Recall' ? (
         <>
-          <Heading>Library</Heading>
-          <Button
-            icon={<BookPlus color={c.paper} />}
-            title="Add a book"
-            onPress={() => setAdding(true)}
-          />
-          {data.books.map((b) => (
-            <TouchableOpacity
-              accessibilityRole="button"
-              key={b._id}
-              onPress={() => run(() => choose(b._id))}
-              style={[ui.panel, b._id === book._id && { backgroundColor: c.mist }]}
-            >
-              <BookInfo compact book={b}>
-                {b._id === book._id && <Text style={ui.small}>Currently reading</Text>}
-              </BookInfo>
-            </TouchableOpacity>
-          ))}
+          <Heading>Recall</Heading>
+          <BookInfo book={book} compact />
+          <Recall entries={data.entries} reflect={() => setMode('direct')} open={setSelected} />
         </>
       ) : (
-        <>
-          <Heading>{tab}</Heading>
-          <BookInfo book={book} compact />
-          {tab === 'Recall' ? (
-            <Recall entries={data.entries} reflect={() => setMode('direct')} open={setSelected} />
-          ) : (
-            <>
-              <Button
-                title="New reflection"
-                icon={<Mic color={c.paper} />}
-                onPress={() => setMode('direct')}
-              />
-              {!groups.size && <Copy>Your first reflection will appear here.</Copy>}
-              {[...groups].map(([label, entries]) => (
-                <View key={label} style={{ gap: 10 }}>
-                  <Text style={ui.label}>{label}</Text>
-                  {entries.map((entry) => (
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      key={entry._id}
-                      onPress={() => setSelected(entry)}
-                      style={[ui.panel, ui.row]}
-                    >
-                      <Text style={[ui.body, { flex: 1 }]} numberOfLines={4}>
-                        {entry.approved?.note || entry.original}
-                      </Text>
-                      <ChevronRight color={c.ink} />
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              ))}
-            </>
-          )}
-        </>
+        <JournalEntries
+          book={book}
+          entries={data.entries}
+          reflect={() => setMode('direct')}
+          open={setSelected}
+        />
       )}
       {mode && book && (
         <Reading
@@ -361,7 +229,9 @@ export default function Home() {
           book={book}
           guided={mode === 'guided'}
           language={data.reader.language}
-          chapters={[...new Set(data.entries.flatMap((e) => (e.chapter ? [e.chapter] : [])))]}
+          chapters={[
+            ...new Set(data.entries.flatMap((entry) => (entry.chapter ? [entry.chapter] : []))),
+          ]}
           close={() => setMode(undefined)}
           saved={(entry, language) => {
             setMode(undefined);
@@ -369,31 +239,20 @@ export default function Home() {
             setData({
               ...data,
               reader: { ...data.reader, language },
-              entries: [entry, ...data.entries.filter((e) => e._id !== entry._id)],
+              entries: [entry, ...data.entries.filter((existing) => existing._id !== entry._id)],
             });
           }}
         />
       )}
       {selected && book && (
-        <Modal onRequestClose={() => setSelected(undefined)}>
+        <Modal onRequestClose={() => setSelected(undefined)} animationType="fade">
           <Page>
-            <Button light title={'Back to ' + tab} onPress={() => setSelected(undefined)} />
-            <Heading>{selected.chapter || book.title}</Heading>
-            <Text style={ui.small}>{new Date(selected.createdAt).toLocaleString()}</Text>
-            {!!selected.approved?.note && (
-              <View style={[ui.panel, { backgroundColor: c.mist }]}>
-                <Text style={ui.label}>Short note</Text>
-                <Copy>{selected.approved.note}</Copy>
-              </View>
-            )}
-            <Text style={ui.label}>My words</Text>
-            <Copy>{selected.original}</Copy>
-            {!!selected.passage && (
-              <>
-                <Text style={ui.label}>Passage</Text>
-                <Copy>{selected.passage}</Copy>
-              </>
-            )}
+            <EntryDetails
+              book={book}
+              entry={selected}
+              tab={tab}
+              back={() => setSelected(undefined)}
+            />
           </Page>
         </Modal>
       )}

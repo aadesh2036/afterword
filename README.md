@@ -6,7 +6,7 @@ A book journal for the Sarvam AI Year-End Hackathon. Expo SDK 58 and Express use
 
 ## Test the journal on Android
 
-Use Node 24 LTS. On a fresh checkout run `npm ci` in both `backend/` and `mobile/`. Set `MONGODB_URI` and `SARVAM_API_KEY` in `backend/.env`. Start these terminals from the repository root.
+Use Node 24 LTS. On a fresh checkout run `npm ci` in both `backend/` and `mobile/`. Set `MONGODB_URI` and `SARVAM_API_KEY` in `backend/.env`. For trusted Wi-Fi development, set `ALLOW_LAN_HTTP=true` there and configure the mobile LAN URL below. Start these terminals from the repository root.
 
 **Terminal 1**
 
@@ -17,26 +17,33 @@ npm run dev
 
 **Terminal 2**
 
-Connect the Android phone by USB, enable USB debugging and approve your laptop on the phone. Keep the phone and laptop on the same Wi-Fi for Metro. On Fedora the `android-tools` package provides adb.
+Keep your phone and laptop connected to the same trusted Wi-Fi network.
 
 ```bash
 cd mobile
-adb devices
 npm start
 ```
 
-Check that adb reports `device`. With a local HTTP API URL, npm start attempts USB forwarding on the configured port (default 3000) and uses loopback when forwarding succeeds. Look for “Android USB forwarding ready” in the terminal. If the phone connects later, restart npm start. Keep USB connected and scan Metro’s QR code in [Expo Go for SDK 58](https://expo.dev/go?device=true&platform=android&sdkVersion=58). For a deployed HTTPS API set `EXPO_PUBLIC_API_URL` in `mobile/.env` and run `npm start`.
+Scan Metro’s QR code in [Expo Go for SDK 58](https://expo.dev/go?device=true&platform=android&sdkVersion=58). The app uses the LAN address from `mobile/.env` so no USB connection is necessary. For a deployed HTTPS API set `EXPO_PUBLIC_API_URL` to the HTTPS URL and `EXPO_PUBLIC_ALLOW_LAN_HTTP=false`, then run `npm start`.
 
-1. Create an account with a 15+ character password. Start a journal and choose chapter or date grouping.
-2. **Log my thoughts** accepts typed text or several 28-second recordings. Tap Transcribe for each clip. Check the transcript, review and shorten it, then save.
-3. **Read & understand** accepts pasted text or up to five camera/gallery pages. Choose the printed language, extract and correct the passage. Choose English, Hindi or Marathi for the conversation. Give your interpretation first. Send a message for a streamed reply. In guided chat, stopping a voice turn (or reaching 28 seconds) automatically transcribes it, sends it and plays the response. The last eight exchanges inform each reply. Polish combines all your messages and any unsent draft, excluding assistant text. Review and edit before saving.
-4. Open the saved entry to compare the short note with your words. Switch books and restart to verify persistence.
+1. Meet Pip, the animated reading owl, and a randomly selected original reading quote. Tap **Let's read**, then create an account with a 15+ character password or sign in. Start a journal and choose chapter or date grouping.
+2. **Reflect** accepts typed text or several 28-second recordings. Tap Transcribe for each clip. Check the transcript, review and shorten it, then save.
+3. **Read & understand** accepts pasted text or up to five pages from the camera or gallery. Choose the printed language, extract and correct the passage, then tap **Use this passage**. Choose a conversation language independently. Share your interpretation first, by text, a single voice message (up to 28 seconds) or **Live**.
+4. The companion closes when your understanding seems clear and your questions are resolved. There is no fixed turn count. Each reply uses the passage and up to eight recent exchanges. The app then drafts a reflection from your words alone. Choose **Finish early** for a shorter conversation or **Use my words** to skip AI drafting. Review and edit before saving. Open the saved entry to compare the note with your original words.
 
-Typing and saving your own words uses no Sarvam credits. Extraction, transcription, spoken prompts, follow-ups and polishing each call Sarvam on demand. The app sends the selected passage and thoughts for guided discussion. The journal stores text, including the reviewed passage and original interpretation. Audio and photos are temporary. Run `npm test` in backend for a mocked Sarvam flow.
+### Live conversation
+
+Tap **Live** and grant microphone access. Wait for **Listening**, speak and pause for about a second. Watch the captions, then listen to the reply. The mic switches off during replies and restarts automatically after playback. Tap **Interrupt** to take the next turn early or **End** to draft a reflection early. Back returns to chat. The waveform follows microphone levels and supported playback samples. Backgrounding the app ends the session. Silence for 20 seconds also stops listening. If a connection fails, check the draft for partial text and use the regular mic or keyboard.
+
+- Search the dropdown by English or local name. Page scanning and [Saaras live transcription](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe/realtime/ws) support 23 languages.
+- [Bulbul spoken replies](https://docs.sarvam.ai/api-reference/text-to-speech/convert) are available in Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu. The other 12 languages show written replies. Tap **My turn** when ready to continue.
+- Tap the speed control to cycle between 1×, 1.1× (default) and 1.25×. The speaker on each supported reply replays it at the selected pace. Replays at the same pace use cached audio during this entry.
+- Live audio goes through the authenticated backend to Sarvam while listening. The server does not save audio. Live voice, extraction, transcription, spoken replies, discussion and polishing consume credits. Paste text and use **Use my words** to save without AI calls.
+- Use the same backend host and port as the API. HTTPS selects WSS automatically. A deployed reverse proxy must forward WebSocket upgrades and the Authorization header for `/reading/live/`. Run `npm test` in `backend/` for isolated tests with simulated Sarvam responses.
 
 ## Device checks
 
-Tap **Device checks** on the welcome screen. The link and route are available only in development. Use Android Back to leave.
+Tap **Device checks** on the sign-in or registration screen. The link and route are available only in development. Use Android Back to leave.
 
 - Open the camera, grant access, wait for the preview, capture a photo and inspect the result.
 - Choose a gallery image, then repeat and cancel. Android's system picker grants access to the selected image.
@@ -59,7 +66,8 @@ Send JSON. All private routes require `Authorization: Bearer <token>`. The mobil
 | POST /auth/register | Supply email and password (15–256 characters). Returns 204 for both new and existing addresses. |
 | POST /auth/login | Same fields. Returns a random opaque token and a seven-day absolute expiry. |
 | POST /auth/logout or /auth/logout-all | Revoke the current session or all sessions belonging to this reader. |
-| GET or PATCH /me | Read profile or set language (en/hi/mr) and currentBook (owned book ID or null). |
+| GET or PATCH /me | Read profile or set a supported reading language and currentBook (owned book ID or null). |
+| WS /reading/live/:language | One authenticated utterance per connection. Wait for ready, stream 16 kHz mono signed 16-bit PCM, then receive partial and final captions. |
 | POST or GET /books | Create by title and optional author, or list owned books. Creation selects the book. |
 | DELETE /books/:book | Atomically delete the owned book, its items and its active selection. |
 | POST or GET /books/:book/items | Create or list items. Reuse a client-generated UUID per logical save. The first save wins. |
@@ -82,11 +90,11 @@ For PUT omit clientId and kind, include version and supply the complete replacem
 
 ### Deployment
 
-Use `NODE_ENV=production` to bind to loopback and require MongoDB TLS. Terminate HTTPS at a trusted local reverse proxy that overwrites X-Forwarded-Proto and X-Forwarded-For. Keep the API port private. Development permits HTTP on loopback and exposes only the health check over plain LAN HTTP. Use USB forwarding locally or HTTPS for remote access.
+Use `NODE_ENV=production` to bind to loopback and require MongoDB TLS. Terminate HTTPS at a trusted local reverse proxy that overwrites X-Forwarded-Proto and X-Forwarded-For. Keep the API port private. Development permits HTTP on loopback. Setting `ALLOW_LAN_HTTP=true` explicitly allows requests from private IPv4 addresses during local development. Production always requires HTTPS for private API routes.
 
 Login and registration share process-local IP and email rate limits. Configure shared throttling at the gateway before scaling to multiple instances. Email is an unverified login identifier. Account recovery, email verification, mobile synchronization and review generation are outside this API setup.
 
-## LAN health check only
+## Wireless LAN development
 
 From `mobile/`, copy the example once and find the Wi-Fi interface's IPv4 address.
 
@@ -99,9 +107,10 @@ Replace `YOUR_LAPTOP_IP` in `.env` with the laptop's LAN address, omitting the s
 
 ```ini
 EXPO_PUBLIC_API_URL=http://192.168.1.42:3000
+EXPO_PUBLIC_ALLOW_LAN_HTTP=true
 ```
 
-Reload the app after saving. On the phone, localhost points to the phone itself. Keep Sarvam keys, MongoDB credentials and all other secrets on the backend. Expo embeds public variables in the client bundle, even when Git ignores the file.
+Set `ALLOW_LAN_HTTP=true` in `backend/.env` and restart the backend and Metro. These settings permit cleartext credentials and journal data on your trusted local network. Android native builds made with the mobile flag enabled also permit cleartext transport. Rebuild with that flag disabled and an HTTPS API URL before distributing a production build. On the phone, localhost points to the phone itself. Keep Sarvam keys, MongoDB credentials and all other secrets on the backend. Expo embeds public variables in the client bundle, even when Git ignores the file.
 
 The check sends `GET /health` with an eight-second timeout. Expect HTTP 200 and `{"ready":true}` once connected.
 

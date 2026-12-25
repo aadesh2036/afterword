@@ -1,5 +1,7 @@
-import { type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
+  Animated,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -10,10 +12,14 @@ import {
   TouchableOpacity,
   View,
   StyleSheet,
+  type StyleProp,
+  type ViewStyle,
+  useWindowDimensions,
+  Easing,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from '../constants/theme';
-import type { Language, Book } from '../services/journal';
+import type { Book } from '../services/journal';
 
 export const palette = {
   ...theme.colors,
@@ -23,15 +29,18 @@ export const palette = {
   cream: '#EAE3D2',
   paper: '#FFFCF4',
   mist: '#DCE5D1',
+  line: '#DDDCCE',
+  muted: '#727D6C',
+  amber: '#BD8B4B',
 };
 const c = palette;
 export const ui = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  title: { fontFamily: theme.fonts.heading, fontSize: 26, color: c.ink, lineHeight: 33 },
+  title: { fontFamily: theme.fonts.heading, fontSize: 28, color: c.ink, lineHeight: 35 },
   label: { fontFamily: theme.fonts.heading, fontSize: 17, color: c.ink },
   body: { fontFamily: theme.fonts.body, fontSize: 17, lineHeight: 24, color: c.ink },
   small: { fontFamily: theme.fonts.body, fontSize: 15, lineHeight: 21, color: c.secondary },
-  panel: { padding: 18, borderRadius: 20, backgroundColor: c.paper, gap: 12 },
+  panel: { padding: 18, borderRadius: 23, backgroundColor: c.paper, gap: 12 },
   button: {
     minHeight: 54,
     paddingVertical: 13,
@@ -53,30 +62,115 @@ export const ui = StyleSheet.create({
     fontSize: 17,
     minHeight: 54,
     borderWidth: 1,
-    borderColor: '#D9D9C9',
+    borderColor: c.line,
   },
 });
 
-export function Page({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+export function useMotionEnabled() {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let active = true;
+    AccessibilityInfo.isReduceMotionEnabled().then(
+      (reduced) => {
+        if (active) setEnabled(!reduced);
+      },
+      () => {},
+    );
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (reduced) =>
+      setEnabled(!reduced),
+    );
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+  return enabled;
+}
+
+export function FadeIn({
+  children,
+  delay = 0,
+  style,
+}: {
+  children: ReactNode;
+  delay?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const motion = useMotionEnabled();
+  const [progress] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (!motion) {
+      progress.setValue(1);
+      return;
+    }
+    progress.setValue(0);
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: 300,
+      delay,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [motion, delay, progress]);
+  return (
+    <Animated.View
+      style={[
+        style,
+        {
+          opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }),
+          transform: [
+            { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
+          ],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+export function Page({
+  children,
+  footer,
+  header,
+}: {
+  children: ReactNode;
+  footer?: ReactNode;
+  header?: ReactNode;
+}) {
+  const { width } = useWindowDimensions();
+  const inset = width < 360 ? 16 : 20;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
+        {header}
         <ScrollView
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           contentContainerStyle={{
             flexGrow: 1,
-            paddingHorizontal: 20,
+            paddingHorizontal: inset,
             paddingTop: 16,
-            paddingBottom: 24,
-            gap: 16,
+            paddingBottom: width < 360 ? 16 : 24,
           }}
         >
-          {children}
+          <FadeIn
+            style={{
+              flexGrow: 1,
+              gap: width < 360 ? 12 : 16,
+              width: '100%',
+              maxWidth: 560,
+              alignSelf: 'center',
+            }}
+          >
+            {children}
+          </FadeIn>
         </ScrollView>
         {footer}
       </KeyboardAvoidingView>
@@ -134,65 +228,48 @@ export function Button({
   disabled?: boolean;
   icon?: ReactNode;
 }) {
+  const motion = useMotionEnabled();
+  const [scale] = useState(() => new Animated.Value(1));
+  const animate = (pressed: boolean) => {
+    if (!motion) return;
+    Animated.spring(scale, {
+      toValue: pressed ? 0.975 : 1,
+      speed: 35,
+      bounciness: 0,
+      useNativeDriver: true,
+    }).start();
+  };
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      activeOpacity={0.72}
-      style={[
-        ui.button,
-        light && { backgroundColor: c.mist },
-        disabled && { backgroundColor: '#D7D8CC' },
-      ]}
-    >
-      {icon}
-      <Text
+    <Animated.View style={{ flexShrink: 1, transform: [{ scale }] }}>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityState={{ disabled: !!disabled }}
+        disabled={disabled}
+        onPress={onPress}
+        onPressIn={() => animate(true)}
+        onPressOut={() => animate(false)}
+        activeOpacity={0.82}
         style={[
-          ui.label,
-          {
-            textAlign: 'center',
-            flexShrink: 1,
-            color: disabled ? c.secondary : light ? c.ink : c.paper,
-          },
+          ui.button,
+          light && { backgroundColor: c.mist },
+          disabled && { backgroundColor: '#D7D8CC' },
         ]}
       >
-        {title}
-      </Text>
-    </TouchableOpacity>
-  );
-}
-export function Languages({
-  value,
-  change,
-}: {
-  value: Language;
-  change: (lang: Language) => void;
-}) {
-  return (
-    <View style={[ui.row, { gap: 4, padding: 4, backgroundColor: c.cream, borderRadius: 16 }]}>
-      {(['en', 'hi', 'mr'] as const).map((code) => (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityState={{ selected: code === value }}
-          key={code}
-          onPress={() => change(code)}
-          style={{
-            flex: 1,
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: 46,
-            borderRadius: 13,
-            backgroundColor: code === value ? c.forest : 'transparent',
-          }}
+        {icon}
+        <Text
+          style={[
+            ui.label,
+            {
+              textAlign: 'center',
+              flexShrink: 1,
+              color: disabled ? c.secondary : light ? c.ink : c.paper,
+            },
+          ]}
         >
-          <Text style={[ui.label, { fontSize: 16, color: code === value ? c.paper : c.ink }]}>
-            {{ en: 'English', hi: 'हिन्दी', mr: 'मराठी' }[code]}
-          </Text>
-        </TouchableOpacity>
-      ))}
-    </View>
+          {title}
+        </Text>
+      </TouchableOpacity>
+    </Animated.View>
   );
 }
 export function BookInfo({

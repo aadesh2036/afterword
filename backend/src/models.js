@@ -1,3 +1,4 @@
+import { languages } from './languages.js';
 import mongoose from 'mongoose';
 
 const { Schema, model } = mongoose;
@@ -8,7 +9,7 @@ const text = (maxlength, required = false) => ({ type: String, trim: true, maxle
 const reader = new Schema({
   email: { ...text(254, true), lowercase: true, unique: true },
   passwordHash: { type: String, required: true, select: false },
-  language: { type: String, enum: ['en', 'hi', 'mr'], default: 'en' },
+  language: { type: String, enum: Object.keys(languages), default: 'en' },
   currentBook: { type: Schema.Types.ObjectId, ref: 'Book', default: null },
 }, options);
 

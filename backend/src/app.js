@@ -1,5 +1,7 @@
+import { languages } from './languages.js';
 import { readingRoutes } from './reading.js';
 import express from 'express';
+import { BlockList } from 'node:net';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -29,14 +31,27 @@ async function touchBook(owner, book, session) {
   return result.matchedCount === 1;
 }
 
-export function createApp({ production = false } = {}) {
+const privateNetworks = new BlockList();
+privateNetworks.addSubnet('10.0.0.0', 8);
+privateNetworks.addSubnet('172.16.0.0', 12);
+privateNetworks.addSubnet('192.168.0.0', 16);
+
+// Upgrades bypass Express, so apply the same transport policy to both protocols.
+export function allowTransport(req, { production = false, allowLanHttp = false } = {}) {
+  const address = req.socket.remoteAddress?.replace(/^::ffff:/, '');
+  const local = address === '127.0.0.1' || address === '::1';
+  if (req.socket.encrypted) return true;
+  if (production) return local && req.headers['x-forwarded-proto'] === 'https';
+  return local || (allowLanHttp && address && privateNetworks.check(address));
+}
+
+export function createApp({ production = false, allowLanHttp = false } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (production) app.set('trust proxy', 'loopback');
   app.use(helmet());
   app.use((req, res, next) => {
-    const local = ['127.0.0.1', '::ffff:127.0.0.1', '::1'].includes(req.socket.remoteAddress);
-    if (req.path !== '/health' && !req.secure && (production || !local)) {
+    if (req.path !== '/health' && !allowTransport(req, { production, allowLanHttp })) {
       return res.status(403).json({ error: 'HTTPS required' });
     }
     next();
@@ -60,11 +75,11 @@ export function createApp({ production = false } = {}) {
 
   app.patch('/me', async (req, res) => {
     const patch = z.strictObject({
-      language: z.enum(['en', 'hi', 'mr']).optional(), currentBook: id.nullable().optional(),
+      language: z.enum(Object.keys(languages)).optional(), currentBook: id.nullable().optional(),
     }).parse(req.body);
     const reader = await mongoose.connection.transaction(async session => {
       if (patch.currentBook && !await touchBook(req.owner, patch.currentBook, session)) return null;
-      return Reader.findByIdAndUpdate(req.owner, { $set: patch }, { session, new: true })
+      return Reader.findByIdAndUpdate(req.owner, { $set: patch }, { session, returnDocument: 'after' })
         .select('email language currentBook');
     });
     return reader ? res.json(reader) : missing(res);

@@ -20,10 +20,10 @@ after(async () => {
   await db?.stop();
 });
 
-async function account(email) {
+async function account(email, client = api) {
   const credentials = { email, password };
-  await api.post('/auth/register').send(credentials).expect(204);
-  const { body } = await api.post('/auth/login').send(credentials).expect(200);
+  await client.post('/auth/register').send(credentials).expect(204);
+  const { body } = await client.post('/auth/login').send(credentials).expect(200);
   return { Authorization: 'Bearer ' + body.token };
 }
 
@@ -83,10 +83,27 @@ test('private books, retry-safe writes, edit conflicts and cascading removal', a
 });
 
 test('production requires HTTPS via the local reverse proxy', async () => {
-  const production = request(createApp({ production: true }));
+  const production = request(createApp({ production: true, allowLanHttp: true }));
   await production.get('/me').expect(403);
   await production.get('/me').set('X-Forwarded-Proto', 'https').expect(401);
   await production.get('/health').expect(200);
+});
+
+test('LAN HTTP requires explicit development opt-in and still requires authentication', async () => {
+  for (const allowLanHttp of [false, true]) {
+    const app = createApp({ allowLanHttp });
+    const lan = request((req, res) => {
+      Object.defineProperty(req.socket, 'remoteAddress', { value: '::ffff:192.168.1.42' });
+      app(req, res);
+    });
+    await lan.get('/health').expect(200);
+    await lan.get('/me').set('X-Forwarded-Proto', 'https').expect(allowLanHttp ? 401 : 403);
+    const publicHttp = request((req, res) => {
+      Object.defineProperty(req.socket, 'remoteAddress', { value: '203.0.113.10' });
+      app(req, res);
+    });
+    await publicHttp.get('/me').expect(403);
+  }
 });
 
 test('login attempts are throttled before hashing', async () => {
@@ -178,6 +195,11 @@ test('conversation streams multilingual turns in order and keeps assistant words
     const body = JSON.parse(options.body);
     calls.push(body);
     if (!body.stream) return Response.json({ choices: [{ message: { content: 'Edited note' } }] });
+    if (body.messages.at(-1).content === 'Now I understand') {
+      return new Response([' [[UNDER', 'STOOD]]', ' That makes sense.'].map(content =>
+        'data: ' + JSON.stringify({choices:[{delta:{content},finish_reason:content.endsWith('.')?'stop':null}]}) + '\n'
+      ).join(''));
+    }
     const encoded = new TextEncoder().encode(
       'data: {"choices":[{"delta":{"content":"तुला "}}]}\r\n\r\n' +
       'data: {"choices":[{"delta":{"content":"काय वाटते?"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
@@ -189,8 +211,105 @@ test('conversation streams multilingual turns in order and keeps assistant words
   });
   const input = { language: 'mr', passage: 'An excerpt', interpretation: 'My reply', history };
   const chat = await api.post('/reading/discuss').set(auth).send({...input, action:'ask',stream:true}).expect(200);
-  assert.deepEqual(chat.text.trim().split('\n').map(line=>JSON.parse(line)),[{delta:'तुला '},{delta:'काय वाटते?'},{done:true}]);
+  assert.deepEqual(chat.text.trim().split('\n').map(line=>JSON.parse(line)),[{delta:'तुला '},{delta:'काय वाटते?'},{done:true,understood:false}]);
   assert.deepEqual(calls[0].messages.slice(-3).map(m=>m.content),['My first idea','What about a different idea?','My reply']);
   await api.post('/reading/discuss').set(auth).send({...input,action:'polish'}).expect(200);
   assert.deepEqual(calls[1].messages.slice(1),[{role:'user',content:'My reply'}]);
+  assert.doesNotMatch(calls[0].messages[0].content,/only source of evidence/);
+  assert.equal(calls[0].temperature, 0.5);
+  assert.equal(JSON.parse(calls[0].messages[1].content).passage,input.passage);
+  const ongoing = {...input, action:'ask',voice:true,stream:true,history:Array(8).fill(history[0])};
+  const later = await api.post('/reading/discuss').set(auth).send(ongoing).expect(200);
+  assert.match(calls[2].messages[0].content,/based on understanding/);
+  assert.match(later.text,/"understood":false/);
+  const early = await api.post('/reading/discuss').set(auth)
+    .send({...ongoing,history:[],interpretation:'Now I understand'}).expect(200);
+  assert.doesNotMatch(early.text,/UNDER|STOOD/);
+  assert.deepEqual(early.text.trim().split('\n').map(line=>JSON.parse(line)),[
+    {delta:' That makes sense.'},{done:true,understood:true}
+  ]);
+});
+
+test('all reading languages persist, only supported voices reach Bulbul with tuned pace', async t => {
+  const { languages, speakers } = await import('../src/languages.js');
+  const auth = await account('language@example.com');
+  const prior = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = 'mock';
+  t.after(() => {
+    if (prior === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = prior;
+  });
+  const calls = [];
+  t.mock.method(global, 'fetch', async (_, options) => {
+    calls.push(JSON.parse(options.body));
+    return Response.json({ audios: ['QQ=='] });
+  });
+  assert.equal(Object.keys(languages).length, 23);
+  for (const language of Object.keys(languages)) {
+    const { body } = await api.patch('/me').set(auth).send({language}).expect(200);
+    assert.equal(body.language, language);
+  }
+  await api.patch('/me').set(auth).send({language:'xx'}).expect(400);
+  const speak = data => api.post('/reading/speak').set(auth).send({text:'**A**   thought.', ...data});
+  await speak({language:'ur'}).expect(400);
+  await speak({language:'en', pace:2}).expect(400);
+  for (const [language, speaker] of Object.entries(speakers)) {
+    await speak({language}).expect(200);
+    assert.equal(calls.at(-1).language_code,language+'-IN');
+    assert.equal(calls.at(-1).speaker,speaker);
+    assert.equal(calls.at(-1).temperature,0.35);
+    assert.equal(calls.at(-1).text,'A thought.');
+    assert.equal(calls.at(-1).pace,1.1);
+  }
+  await speak({language:'mr',pace:1.25}).expect(200);
+  assert.equal(calls.at(-1).pace,1.25);
+  assert.equal(calls.length,12);
+});
+
+test('live voice checks credentials, streams PCM and ends on the first final transcript', {timeout:10000}, async t => {
+  const { WebSocket, WebSocketServer } = await import('ws');
+  const { once } = await import('node:events');
+  const { attachLiveVoice } = await import('../src/live.js');
+  const auth = await account('live@example.com',request(createApp()));
+  const prior = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = 'mock';
+  const upstream = new WebSocketServer({host:'127.0.0.1',port:0});
+  await once(upstream,'listening');
+  const server = createApp().listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const calls = [];
+  const stop = attachLiveVoice(server,{},language=>{
+    calls.push(language);
+    return new WebSocket('ws://127.0.0.1:'+upstream.address().port);
+  });
+  t.after(() => {
+    stop();
+    server.close();
+    upstream.close();
+    if (prior === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = prior;
+  });
+  const open = (headers, lang='mr')=>new WebSocket('ws://127.0.0.1:'+server.address().port+'/reading/live/'+lang,{headers});
+  await assert.rejects(once(open({}),'open'),/401/);
+  await assert.rejects(once(open(auth,'xx'),'open'),/404/);
+  assert.deepEqual(calls,[]);
+  const socket = open(auth);
+  const [provider] = await once(upstream,'connection');
+  const events=[];
+  socket.on('message', data=>events.push(JSON.parse(data)));
+  const ready=once(socket,'message');
+  provider.send(JSON.stringify({ event:'session.begin' }));
+  await ready;
+  await assert.rejects(once(open(auth),'open'),/409/);
+  const sample = Buffer.alloc(3200,7);
+  socket.send(sample);
+  const [audio]=await once(provider,'message');
+  assert.deepEqual(JSON.parse(audio),{event:'audio_input',audio:sample.toString('base64')});
+  const end=once(socket,'close');
+  provider.send(JSON.stringify({event:'vad.speech_start'}));
+  provider.send(JSON.stringify({event:'transcript.partial',text:'माझे'}));
+  provider.send(JSON.stringify({event:'transcript.final',text:'माझे मत'}));
+  assert.equal((await end)[0],1000);
+  assert.deepEqual(events,[{event:'ready'},{event:'speech'},{event:'partial',text:'माझे'},{event:'final',text:'माझे मत'}]);
+  assert.deepEqual(calls,['mr']);
 });

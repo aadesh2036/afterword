@@ -1,7 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Alert,
+  ActivityIndicator,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -9,34 +11,39 @@ import {
   Text,
   TouchableOpacity,
   View,
+  StyleSheet,
+  useWindowDimensions,
 } from 'react-native';
+import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReadingUpload } from '../services/upload';
 import { randomUUID } from 'expo-crypto';
-import { File, Paths } from 'expo-file-system';
+import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as Picker from 'expo-image-picker';
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
-  useAudioPlayer,
-  useAudioPlayerStatus,
   useAudioRecorder,
   useAudioRecorderState,
 } from 'expo-audio';
-import { ArrowLeft, Camera, Images, Mic, Send, Square, Volume2 } from 'lucide-react-native';
 import {
-  BookInfo,
-  ui,
-  palette as c,
-  Button,
-  Copy,
-  Field,
-  Heading,
-  Languages,
-  Page,
-} from './JournalUI';
+  ArrowLeft,
+  BookOpen,
+  Camera,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Images,
+  Mic,
+  AudioLines,
+  Send,
+  Square,
+  Volume2,
+  X,
+} from 'lucide-react-native';
+import { BookInfo, ui, palette as c, Button, Copy, Field, Heading, Page } from './JournalUI';
 import {
   request,
   streamDiscussion,
@@ -45,6 +52,11 @@ import {
   type Entry,
   type Language,
 } from '../services/journal';
+
+import { LanguagePicker } from './LanguagePicker';
+import { LiveTalk } from './LiveTalk';
+import { hasVoice, languages } from '../constants/languages';
+import { useSpeech } from '../hooks/useSpeech';
 
 type Props = {
   token: string;
@@ -55,18 +67,10 @@ type Props = {
   close: () => void;
   saved: (entry: Entry, language: Language) => void;
 };
-const prompts = {
-  en: 'What does this passage mean to you?',
-  hi: 'इस अंश का आपके लिए क्या अर्थ है?',
-  mr: 'या उताऱ्याचा तुम्हाला काय अर्थ वाटतो?',
-};
-const direct = {
-  en: 'What stayed with you?',
-  hi: 'आपको क्या याद रह गया?',
-  mr: 'तुमच्या मनात काय राहिलं?',
-};
 
 export function Reading({ token, book, guided, language, chapters, close, saved }: Props) {
+  const { height, width } = useWindowDimensions();
+  const compact = height < 680 || width < 360;
   const [step, setStep] = useState<'pages' | 'thought' | 'review'>(guided ? 'pages' : 'thought');
   const [lang, setLang] = useState(language);
   const [source, setSource] = useState(language);
@@ -74,7 +78,21 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   const [images, setImages] = useState<string[]>([]);
   const [passage, setPassage] = useState('');
   const [thought, setThought] = useState('');
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [turns, setTurns] = useState<(Turn & { language: Language })[]>([]);
+  const [complete, setComplete] = useState(false);
+  const [finishRequested, setFinishRequested] = useState(false);
+  const [live, setLive] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setTyping(false));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  const endLive = useRef<(() => void) | null>(null);
   const [pending, setPending] = useState('');
   const [reply, setReply] = useState('');
   const [expanded, setExpanded] = useState(false);
@@ -87,9 +105,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   const [clip, setClip] = useState('');
   const [recording, setRecording] = useState(false);
   const files = useRef(new Set<string>());
-  const playback = useRef(new Map<string, string>());
-  const player = useAudioPlayer();
-  const status = useAudioPlayerStatus(player);
+  const { player, status, pace, setPace, listen } = useSpeech(token);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY, (event) => {
     if (event.isFinished || event.hasError) {
       setRecording(false);
@@ -103,8 +119,8 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     }
   });
   const { durationMillis } = useAudioRecorderState(recorder);
-  const prompt = turns.at(-1)?.assistant || (guided ? prompts : direct)[lang];
-  const locked = !!busy || recording;
+  const prompt = languages[lang][guided ? 2 : 3];
+  const locked = !!busy || recording || live;
 
   useEffect(() => {
     const temporary = files.current;
@@ -120,15 +136,29 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   }, []);
 
   function leave() {
+    if (live) return endLive.current?.();
     if (locked) return;
-    if (!thought && !images.length && !passage && !clip) return close();
+    player.pause();
+    if (step === 'review') return setStep('thought');
+    if (guided && step === 'thought' && !turns.length) return setStep('pages');
+    if (!original && !images.length && !passage && !clip) {
+      return close();
+    }
     Alert.alert('Discard this entry?', 'Your draft will be lost.', [
       { text: 'Keep writing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: close },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          player.pause();
+          close();
+        },
+      },
     ]);
   }
 
-  async function run(label: string, action: () => Promise<void>) {
+  async function run(label: string, action: () => Promise<unknown>) {
+    setVoiceError('');
     setBusy(label);
     try {
       player.pause();
@@ -225,52 +255,48 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     if (guided && clip && !busy && !recording) transcribeTurn();
   }, [guided, clip, busy, recording]);
 
-  async function listen(message = prompt) {
-    const key = lang + message;
-    let uri = playback.current.get(key);
-    if (!uri) {
-      const { audio } = await request<{ audio: string }>('/reading/speak', token, {
-        language: lang,
-        text: message,
-      });
-      const file = new File(Paths.cache, randomUUID() + '.wav');
-      file.write(audio, { encoding: 'base64' });
-      uri = file.uri;
-      files.current.add(uri);
-      playback.current.set(key, uri);
-    }
-    player.replace(uri);
-    player.play();
-  }
-
-  async function send(value: string, voice = false) {
+  async function send(value: string, voice = false, signal?: AbortSignal) {
+    if (complete) throw new Error('Discussion complete. Review your reflection.');
+    Keyboard.dismiss();
     const reader = value.trim();
-    if (!reader || [...turns.map((t) => t.reader), reader].join('\n').length > 12000)
+    if (!reader || [...turns.map((t) => t.reader), reader].join('\n').length > 12000) {
+      setThought(value);
       throw new Error('Keep your journal thoughts within 12,000 characters.');
+    }
     setPending(reader);
     setThought('');
+    setExpanded(false);
     try {
-      const assistant = await streamDiscussion(
+      const { assistant, last } = await streamDiscussion(
         token,
         {
           language: lang,
           passage,
           interpretation: reader,
-          history: turns.slice(-8),
+          history: turns.slice(-8).map(({ reader, assistant }) => ({ reader, assistant })),
+          voice,
         },
-        setReply,
+        (text) => {
+          if (!signal?.aborted) setReply(text);
+        },
+        signal,
       );
-      setTurns([...turns, { reader, assistant }]);
-      if (voice) {
+      if (signal?.aborted) throw new Error('Ended');
+      setTurns((previous) => [...previous, { reader, assistant, language: lang }]);
+      setNote('');
+      setComplete(last);
+      if (last) setFinishRequested(true);
+      if (voice && !signal && hasVoice(lang)) {
         setPending('');
         setReply('');
         setBusy('Preparing audio');
         try {
-          await listen(assistant);
+          await listen(assistant, lang, last ? new AbortController().signal : undefined);
         } catch {
-          Alert.alert('Audio unavailable', 'Your reply is in the conversation.');
+          setVoiceError('Audio unavailable. Your reply is in the conversation.');
         }
       }
+      return { assistant, last };
     } catch (error) {
       setThought(value);
       throw error;
@@ -278,6 +304,12 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
       setReply('');
       setPending('');
     }
+  }
+
+  function speakBubble(text: string, language: Language) {
+    return hasVoice(language) && !locked
+      ? () => run('Preparing audio', () => listen(text, language))
+      : undefined;
   }
 
   async function polish() {
@@ -290,6 +322,17 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     setNote(text);
     setStep('review');
   }
+
+  // Wait for the last transcript, any interrupted send, and spoken closing reply.
+  const draftReflection = useEffectEvent(() => {
+    setFinishRequested(false);
+    if (original && original.length <= 12000) void run('Writing your reflection', polish);
+  });
+  useEffect(() => {
+    if (!finishRequested || busy || live || pending) return;
+    const timer = setTimeout(() => draftReflection(), 0);
+    return () => clearTimeout(timer);
+  }, [finishRequested, busy, live, pending]);
 
   async function save() {
     if (language !== lang) await request('/me', token, { language: lang }, 'PATCH');
@@ -314,58 +357,159 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
             style={{ flex: 1 }}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
-            <View style={{ padding: 14, gap: 10 }}>
+            <View style={reading.header}>
               <View style={ui.row}>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel="Back"
-                  disabled={locked}
-                  style={[ui.button, { backgroundColor: c.mist }]}
-                  onPress={() => (turns.length ? leave() : setStep('pages'))}
+                  disabled={locked && !live}
+                  style={[reading.iconButton, { backgroundColor: c.mist }]}
+                  onPress={leave}
                 >
                   <ArrowLeft color={c.ink} />
                 </TouchableOpacity>
                 <View style={{ flex: 1 }}>
-                  <Text style={ui.label}>Read together</Text>
+                  <Text
+                    accessibilityRole="header"
+                    style={[ui.title, { fontSize: compact ? 19 : 22, lineHeight: 26 }]}
+                  >
+                    {complete ? 'Complete' : 'Discuss'}
+                  </Text>
                   <Text style={ui.small} numberOfLines={1}>
                     {book.title}
                   </Text>
                 </View>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={status.playing ? 'Pause' : 'Listen to the latest reply'}
-                  disabled={locked}
-                  style={[ui.button, { backgroundColor: c.sage }]}
-                  onPress={() => (status.playing ? player.pause() : run('Preparing audio', listen))}
-                >
-                  {status.playing ? <Square color={c.ink} /> : <Volume2 color={c.ink} />}
-                </TouchableOpacity>
+                {complete && !live ? null : live ? (
+                  <View
+                    accessibilityLabel="Live conversation active"
+                    style={[
+                      ui.row,
+                      {
+                        gap: 6,
+                        backgroundColor: c.mist,
+                        borderRadius: 24,
+                        paddingHorizontal: 15,
+                        paddingVertical: 10,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={{ width: 9, height: 9, backgroundColor: c.forest, borderRadius: 5 }}
+                    />
+                    <Text style={ui.label}>Live</Text>
+                  </View>
+                ) : status.playing ? (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel="Stop playback"
+                    style={reading.iconButton}
+                    onPress={() => player.pause()}
+                  >
+                    <Square color={c.paper} size={20} />
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      hasVoice(lang) ? 'Start live conversation' : 'Start live captions'
+                    }
+                    disabled={locked || !!clip || !!thought.trim()}
+                    onPress={() => {
+                      Keyboard.dismiss();
+                      player.pause();
+                      setExpanded(false);
+                      setVoiceError('');
+                      setLive(true);
+                    }}
+                    style={[
+                      ui.button,
+                      {
+                        minHeight: 48,
+                        gap: 6,
+                        paddingHorizontal: 12,
+                        opacity: locked || !!clip || !!thought.trim() ? 0.6 : 1,
+                      },
+                    ]}
+                  >
+                    <AudioLines color={c.paper} size={20} />
+                    <Text style={[ui.label, { color: c.paper }]}>Live</Text>
+                  </TouchableOpacity>
+                )}
               </View>
-              {!locked && <Languages value={lang} change={setLang} />}
+              <View style={[ui.row, { gap: 8 }, typing && { display: 'none' }]}>
+                <View style={{ flex: 1 }}>
+                  <LanguagePicker
+                    value={lang}
+                    disabled={locked || !!clip}
+                    change={(value) => {
+                      player.pause();
+                      setLang(value);
+                      setVoiceError('');
+                    }}
+                  />
+                </View>
+                {hasVoice(lang) && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={'Speech speed ' + pace + ' times. Tap to change'}
+                    disabled={(locked && !live) || status.playing}
+                    onPress={() => {
+                      player.pause();
+                      setPace(pace === 1 ? 1.1 : pace === 1.1 ? 1.25 : 1);
+                    }}
+                    style={[
+                      ui.row,
+                      {
+                        minHeight: 48,
+                        paddingHorizontal: 12,
+                        borderRadius: 16,
+                        gap: 6,
+                        backgroundColor: c.mist,
+                      },
+                    ]}
+                  >
+                    <Volume2 size={18} color={c.ink} />
+                    <Text style={ui.label}>{pace}×</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
             <ScrollView
               ref={thread}
               style={{ flex: 1 }}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 12 }}
+              onLayout={() => {
+                if (!expanded) thread.current?.scrollToEnd({ animated: false });
+              }}
               onContentSizeChange={() => {
                 if (!expanded) thread.current?.scrollToEnd({ animated: false });
               }}
             >
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ expanded }}
                 onPress={() => setExpanded(!expanded)}
-                style={[ui.panel, { backgroundColor: c.cream }]}
+                style={[ui.panel, reading.passage]}
               >
+                <View style={ui.row}>
+                  <BookOpen color={c.ink} size={18} />
+                  <Text style={[ui.label, { flex: 1 }]}>Your passage</Text>
+                  {expanded ? (
+                    <ChevronUp color={c.ink} size={20} />
+                  ) : (
+                    <ChevronDown color={c.ink} size={20} />
+                  )}
+                </View>
                 <Text style={ui.body} numberOfLines={expanded ? undefined : 2}>
                   {passage}
                 </Text>
-                <Text style={ui.small}>{expanded ? 'Collapse passage' : 'Show passage'}</Text>
               </TouchableOpacity>
-              <Bubble text={prompts[lang]} />
+              <Bubble text={prompt} play={speakBubble(prompt, lang)} />
               {turns.map((turn, index) => (
                 <View key={index} style={{ gap: 12 }}>
                   <Bubble reader text={turn.reader} />
-                  <Bubble text={turn.assistant} />
+                  <Bubble text={turn.assistant} play={speakBubble(turn.assistant, turn.language)} />
                 </View>
               ))}
               {!!pending && (
@@ -374,85 +518,152 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   <Bubble text={reply || '…'} />
                 </>
               )}
-              {!!busy && !pending && <Text style={ui.small}>{busy}…</Text>}
+              {!!busy && !pending && !complete && <Busy label={busy} />}
             </ScrollView>
-            <View style={{ padding: 14, gap: 8, backgroundColor: c.cream }}>
-              {!turns.length && !pending && (
-                <Text style={ui.small}>
-                  Speak for up to 28s. Stopping sends your clip to Sarvam and plays the reply.
-                </Text>
-              )}
-              {clip && !busy ? (
-                <View style={ui.row}>
-                  <Button
-                    title="Retry voice"
-                    onPress={() => run('Transcribing', () => upload(true))}
-                  />
-                  <Button light title="Discard clip" onPress={() => setClip('')} />
-                </View>
-              ) : (
-                <View style={[ui.row, { gap: 8 }]}>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={recording ? 'Stop and send' : 'Speak'}
-                    disabled={!!busy}
-                    style={[ui.button, { backgroundColor: recording ? '#904333' : c.forest }]}
-                    onPress={() => run('Microphone', record)}
-                  >
-                    {recording ? <Square color={c.paper} /> : <Mic color={c.paper} />}
-                  </TouchableOpacity>
-                  {recording ? (
-                    <Text style={ui.label}>
-                      Stop and send · {Math.floor(durationMillis / 1000)}s
-                    </Text>
-                  ) : (
-                    <>
-                      <Field
-                        multiline
-                        style={{ flex: 1, minHeight: 54, maxHeight: 110 }}
-                        editable={!locked}
-                        placeholder="Your thoughts…"
-                        value={thought}
-                        onChangeText={setThought}
+            <View style={reading.composer}>
+              {live ? (
+                <LiveTalk
+                  ref={endLive}
+                  player={player}
+                  token={token}
+                  language={lang}
+                  answer={(text, signal) => send(text, true, signal)}
+                  speak={(text, signal, onStart) => listen(text, lang, signal, onStart)}
+                  end={(partial, reason, finish) => {
+                    if (finish) setFinishRequested(true);
+                    setLive(false);
+                    if (partial) setThought(partial);
+                    setVoiceError(reason ?? '');
+                  }}
+                />
+              ) : complete ? (
+                busy ? (
+                  <Busy label={busy} />
+                ) : (
+                  <>
+                    <Text style={ui.label}>Discussion complete</Text>
+                    <Button light title="Keep discussing" onPress={() => setComplete(false)} />
+                    <Button
+                      title={note ? 'Review reflection' : 'Retry reflection'}
+                      onPress={() =>
+                        note ? setStep('review') : run('Writing your reflection', polish)
+                      }
+                    />
+                    {!note && (
+                      <Button
+                        light
+                        title="Use my words"
+                        onPress={() => {
+                          setNote(original);
+                          setStep('review');
+                        }}
                       />
-                      <TouchableOpacity
-                        accessibilityLabel="Send"
-                        accessibilityRole="button"
-                        disabled={locked || !valid || !thought.trim()}
-                        style={[
-                          ui.button,
-                          { opacity: locked || !valid || !thought.trim() ? 0.45 : 1 },
-                        ]}
-                        onPress={() => run('Replying', () => send(thought))}
-                      >
-                        <Send color={c.paper} />
-                      </TouchableOpacity>
-                    </>
+                    )}
+                  </>
+                )
+              ) : (
+                <>
+                  {!!voiceError && (
+                    <Text accessibilityRole="alert" style={[ui.small, { color: '#903E32' }]}>
+                      {voiceError}
+                    </Text>
                   )}
-                </View>
-              )}
-              {original.length > 12000 && (
-                <Text style={ui.small}>Shorten your message to fit 12,000 characters total.</Text>
-              )}
-              {!!original && !locked && (
-                <View style={{ gap: 6 }}>
-                  <Button
-                    title="Polish my interpretation"
-                    disabled={!valid}
-                    onPress={() => run('Polishing', polish)}
-                  />
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    disabled={!valid}
-                    onPress={() => {
-                      setNote(original);
-                      setStep('review');
-                    }}
-                    style={{ alignItems: 'center', padding: 8 }}
-                  >
-                    <Text style={ui.label}>Review my own words</Text>
-                  </TouchableOpacity>
-                </View>
+                  {!voiceError &&
+                    !pending &&
+                    !thought &&
+                    !recording &&
+                    !clip &&
+                    !typing &&
+                    (!turns.length || !hasVoice(lang)) && (
+                      <Text style={ui.small}>
+                        {hasVoice(lang)
+                          ? 'Share your take first. Tap Live to talk, or type your thoughts.'
+                          : 'Live transcribes your voice. Replies in ' +
+                            languages[lang][0] +
+                            ' are text only.'}
+                      </Text>
+                    )}
+                  {clip && !busy ? (
+                    <View style={ui.row}>
+                      <Button
+                        title="Retry voice"
+                        onPress={() => run('Transcribing', () => upload(true))}
+                      />
+                      <Button light title="Discard clip" onPress={() => setClip('')} />
+                    </View>
+                  ) : (
+                    <View style={[ui.row, { gap: 8, alignItems: 'flex-end' }]}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={recording ? 'Stop and send' : 'Record a voice message'}
+                        disabled={!!busy}
+                        style={[
+                          reading.iconButton,
+                          { backgroundColor: recording ? '#904333' : c.forest },
+                        ]}
+                        onPress={() => run('Microphone', record)}
+                      >
+                        {recording ? <Square color={c.paper} /> : <Mic color={c.paper} />}
+                      </TouchableOpacity>
+                      {recording ? (
+                        <Text style={[ui.label, { flex: 1 }]}>
+                          Stop and send · {Math.floor(durationMillis / 1000)}s
+                        </Text>
+                      ) : (
+                        <>
+                          <Field
+                            multiline
+                            style={{ flex: 1, minHeight: 54, maxHeight: 110 }}
+                            editable={!locked}
+                            placeholder="Your thoughts…"
+                            value={thought}
+                            onChangeText={setThought}
+                          />
+                          <TouchableOpacity
+                            accessibilityLabel="Send"
+                            accessibilityRole="button"
+                            disabled={locked || !valid || !thought.trim()}
+                            style={[
+                              reading.iconButton,
+                              { opacity: locked || !valid || !thought.trim() ? 0.45 : 1 },
+                            ]}
+                            onPress={() => run('Replying', () => send(thought))}
+                          >
+                            <Send color={c.paper} />
+                          </TouchableOpacity>
+                        </>
+                      )}
+                    </View>
+                  )}
+                  {original.length > 12000 && (
+                    <Text style={ui.small}>
+                      Shorten your message to fit 12,000 characters total.
+                    </Text>
+                  )}
+                  {!!original && !locked && (
+                    <View style={[ui.row, { gap: 8 }]}>
+                      <View style={{ flex: 1 }}>
+                        <Button
+                          title="Finish early"
+                          disabled={!valid}
+                          onPress={() => run('Writing your reflection', polish)}
+                        />
+                      </View>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        disabled={!valid}
+                        onPress={() => {
+                          player.pause();
+                          setNote(original);
+                          setStep('review');
+                        }}
+                        style={[reading.secondaryAction, { flex: 1 }]}
+                      >
+                        <Text style={ui.label}>Use my words</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </>
               )}
             </View>
           </KeyboardAvoidingView>
@@ -461,45 +672,89 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     );
   return (
     <Modal onRequestClose={leave}>
-      <Page key={step}>
+      <Page
+        key={step}
+        footer={
+          !recording ? (
+            <View style={reading.stickyActions}>
+              {step === 'pages' ? (
+                <Button
+                  title="Use this passage"
+                  disabled={!!busy || !passage.trim() || passage.length > 20000}
+                  onPress={() => setStep('thought')}
+                />
+              ) : step === 'thought' ? (
+                <Button
+                  title="Review my entry"
+                  disabled={!!busy || !valid}
+                  onPress={() => {
+                    setNote(thought);
+                    setStep('review');
+                  }}
+                />
+              ) : (
+                <Button
+                  title="Save to journal"
+                  icon={<Check color={c.paper} size={20} />}
+                  disabled={
+                    !!busy ||
+                    !note.trim() ||
+                    note.length > 800 ||
+                    (book.organization === 'chapter' && !chapter.trim())
+                  }
+                  onPress={() => run('Saving', save)}
+                />
+              )}
+            </View>
+          ) : undefined
+        }
+      >
         <View style={ui.row}>
           <TouchableOpacity
             accessibilityLabel="Back"
             accessibilityRole="button"
             disabled={locked}
             onPress={leave}
-            style={{ backgroundColor: c.mist, borderRadius: 15, padding: 12 }}
+            style={[reading.iconButton, { backgroundColor: c.mist }]}
           >
             <ArrowLeft color={c.ink} />
           </TouchableOpacity>
-          <Heading>
-            {step === 'review' ? 'Review entry' : guided ? 'Understand' : 'Reflect'}
-          </Heading>
+          <Text
+            accessibilityRole="header"
+            style={[ui.title, { flex: 1, fontSize: compact ? 21 : 24, lineHeight: 30 }]}
+          >
+            {step === 'review' ? 'Make it yours' : guided ? 'Read & understand' : 'Reflect'}
+          </Text>
         </View>
-        <BookInfo compact book={book} />
-        {!!busy && <Copy>{busy}…</Copy>}
+        <Progress guided={guided} step={step} />
+        <View style={[ui.panel, reading.book, compact && { padding: 8 }]}>
+          <BookInfo compact book={book} />
+        </View>
+        {!!busy && <Busy label={busy} />}
         <View pointerEvents={busy ? 'none' : 'auto'} style={{ gap: 14 }}>
           {step === 'pages' && (
             <>
+              <Copy>Choose up to five pages in order, or paste a passage below.</Copy>
               <Text style={ui.label}>Page language</Text>
-              <Languages value={source} change={setSource} />
-              <Text style={ui.small}>
-                Choose up to five pages in order. Sarvam extracts the text when you tap Extract
-                text.
-              </Text>
+              <LanguagePicker page value={source} change={setSource} />
+              <Text style={ui.small}>{images.length} of 5 pages selected</Text>
               {images.length > 0 && (
                 <View style={[ui.row, { flexWrap: 'wrap' }]}>
                   {images.map((uri, i) => (
-                    <View key={uri}>
+                    <View key={uri} style={reading.thumbnail}>
                       <Image
                         source={{ uri }}
-                        style={{ width: 82, height: 108, borderRadius: 12 }}
+                        style={{ width: 86, height: 108, borderRadius: 12 }}
                       />
-                      <Button
-                        light
-                        title={String(i + 1) + ' ×'}
+                      <TouchableOpacity
+                        accessibilityLabel={`Remove page ${i + 1}`}
+                        accessibilityRole="button"
+                        style={reading.removePage}
                         onPress={() => setImages(images.filter((x) => x !== uri))}
-                      />
+                      >
+                        <Text style={ui.small}>{i + 1}</Text>
+                        <X color={c.ink} size={18} />
+                      </TouchableOpacity>
                     </View>
                   ))}
                 </View>
@@ -525,38 +780,51 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               )}
               {!!images.length && (
                 <Button
-                  title="Extract text"
-                  disabled={!!passage.trim()}
+                  title={passage.trim() ? 'Extract text again' : 'Extract text'}
                   onPress={() => run('Reading pages', () => upload(false))}
                 />
               )}
+              <Text style={ui.label}>Passage text</Text>
               <Field
                 multiline
                 editable={!busy}
+                style={{ minHeight: 160 }}
                 placeholder="Paste a passage or edit extracted text"
                 value={passage}
                 onChangeText={setPassage}
               />
               {passage.length > 20000 && <Copy>Trim the passage to 20,000 characters.</Copy>}
-              <Button
-                title="Use this passage"
-                disabled={!passage.trim() || passage.length > 20000}
-                onPress={() => setStep('thought')}
-              />
             </>
           )}
           {step === 'thought' && (
             <>
-              {!recording && <Languages value={lang} change={setLang} />}
-              <View style={ui.row}>
-                <Text style={[ui.label, { flex: 1, fontSize: 21 }]}>{prompt}</Text>
-                {!recording && (
+              {!recording && (
+                <LanguagePicker
+                  value={lang}
+                  change={(value) => {
+                    player.pause();
+                    setLang(value);
+                  }}
+                />
+              )}
+              <View style={[ui.panel, reading.promptCard, ui.row, compact && { padding: 12 }]}>
+                <Text
+                  style={[
+                    ui.title,
+                    { flex: 1, fontSize: compact ? 20 : 24, lineHeight: compact ? 26 : 31 },
+                  ]}
+                >
+                  {prompt}
+                </Text>
+                {!recording && hasVoice(lang) && (
                   <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel={status.playing ? 'Pause' : 'Listen to the question'}
-                    style={{ padding: 13, borderRadius: 16, backgroundColor: c.sage }}
+                    style={[reading.iconButton, { backgroundColor: c.sage }]}
                     onPress={() =>
-                      status.playing ? player.pause() : run('Preparing audio', listen)
+                      status.playing
+                        ? player.pause()
+                        : run('Preparing audio', () => listen(prompt, lang))
                     }
                   >
                     {status.playing ? <Square color={c.ink} /> : <Volume2 color={c.ink} />}
@@ -564,16 +832,16 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                 )}
               </View>
               {!clip && (
-                <View style={{ alignItems: 'center', gap: 8 }}>
+                <View style={[reading.voiceArea, compact && { paddingVertical: 8, gap: 5 }]}>
                   <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel={recording ? 'Stop recording' : 'Record a thought'}
                     onPress={() => run('Microphone', record)}
                     style={{
                       backgroundColor: recording ? '#904333' : c.forest,
-                      width: 100,
-                      height: 100,
-                      borderRadius: 50,
+                      width: compact ? 72 : 84,
+                      height: compact ? 72 : 84,
+                      borderRadius: 42,
                       justifyContent: 'center',
                       alignItems: 'center',
                     }}
@@ -592,7 +860,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                 </View>
               )}
               <Text style={ui.small}>
-                Sarvam processes voice clips, spoken prompts and guided discussions.
+                Voice is optional. Write freely, or record and edit your transcript.
               </Text>
               {!!clip && (
                 <>
@@ -603,34 +871,30 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   <Button light title="Discard clip" onPress={() => setClip('')} />
                 </>
               )}
+              <Text style={ui.label}>My thoughts</Text>
               <Field
                 multiline
                 editable={!locked}
-                placeholder="Write here or edit your transcript"
+                style={{ minHeight: 170 }}
+                placeholder="What comes to mind?"
                 value={thought}
                 onChangeText={setThought}
               />
               {thought.length > 12000 && <Copy>Shorten your thoughts to 12,000 characters.</Copy>}
-              {!recording && (
-                <>
-                  <Button
-                    light={guided}
-                    title="Review my entry"
-                    disabled={!valid}
-                    onPress={() => {
-                      setNote(thought);
-                      setStep('review');
-                    }}
-                  />
-                </>
-              )}
             </>
           )}
           {step === 'review' && (
             <>
-              <Text style={ui.label}>My reflection</Text>
+              {complete && (
+                <View style={[ui.panel, reading.passage]}>
+                  <Text style={ui.label}>Closing thought</Text>
+                  <Copy>{turns.at(-1)?.assistant}</Copy>
+                </View>
+              )}
+              <Heading>Keep what matters</Heading>
               {book.organization === 'chapter' && (
                 <>
+                  <Text style={ui.label}>Chapter</Text>
                   <Field
                     placeholder="Chapter name or number"
                     maxLength={120}
@@ -644,29 +908,29 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   </View>
                 </>
               )}
-              <Copy>
-                Edit your short note for recall. Your original words are kept alongside it.
-              </Copy>
+              <Copy>Edit a short note to remember. Your original words will be saved with it.</Copy>
+              <Text style={ui.label}>My reflection</Text>
               <Field
                 multiline
                 editable={!busy}
+                style={{ minHeight: 170 }}
                 placeholder="The thought I want to remember"
                 value={note}
                 onChangeText={setNote}
               />
-              <Copy>{note.length} / 800</Copy>
-              <Button
-                title="Save to journal"
-                disabled={
-                  !note.trim() ||
-                  note.length > 800 ||
-                  (book.organization === 'chapter' && !chapter.trim())
-                }
-                onPress={() => run('Saving', save)}
-              />
+              <Text
+                style={[
+                  ui.small,
+                  { textAlign: 'right', color: note.length > 800 ? '#904333' : c.secondary },
+                ]}
+              >
+                {note.length} / 800
+              </Text>
               <Button light title="Back to my thoughts" onPress={() => setStep('thought')} />
-              <Text style={ui.label}>My original words</Text>
-              <Copy>{original}</Copy>
+              <View style={[ui.panel, reading.passage]}>
+                <Text style={ui.label}>My original words</Text>
+                <Copy>{original}</Copy>
+              </View>
             </>
           )}
         </View>
@@ -675,9 +939,18 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   );
 }
 
-function Bubble({ text, reader = false }: { text: string; reader?: boolean }) {
+function Bubble({
+  text,
+  reader = false,
+  play,
+}: {
+  text: string;
+  reader?: boolean;
+  play?: () => void;
+}) {
   return (
-    <View
+    <Animated.View
+      entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)}
       style={[
         ui.panel,
         {
@@ -685,12 +958,117 @@ function Bubble({ text, reader = false }: { text: string; reader?: boolean }) {
           maxWidth: '90%',
           backgroundColor: reader ? c.forest : c.paper,
           padding: 14,
+          gap: 5,
+          borderTopLeftRadius: reader ? 20 : 5,
+          borderTopRightRadius: reader ? 5 : 20,
         },
       ]}
     >
+      <View style={[ui.row, { gap: 6, justifyContent: 'space-between' }]}>
+        <Text style={[ui.small, { flexShrink: 1, color: reader ? c.mist : c.secondary }]}>
+          {reader ? 'You' : 'Reading companion'}
+        </Text>
+        {play && (
+          <TouchableOpacity
+            accessibilityLabel="Play this reply"
+            accessibilityRole="button"
+            onPress={play}
+            style={{ padding: 8, marginVertical: -6, backgroundColor: c.mist, borderRadius: 18 }}
+            hitSlop={6}
+          >
+            <Volume2 color={c.forest} size={20} />
+          </TouchableOpacity>
+        )}
+      </View>
       <Text selectable style={[ui.body, { color: reader ? c.paper : c.ink }]}>
         {text}
       </Text>
+    </Animated.View>
+  );
+}
+
+function Busy({ label }: { label: string }) {
+  return (
+    <View accessibilityLiveRegion="polite" style={[ui.row, reading.busy]}>
+      <ActivityIndicator color={c.forest} />
+      <Text style={[ui.small, { flex: 1 }]}>{label}…</Text>
     </View>
   );
 }
+
+function Progress({ guided, step }: { guided: boolean; step: 'pages' | 'thought' | 'review' }) {
+  const steps = guided ? ['Passage', 'Discuss', 'Review'] : ['Reflect', 'Review'];
+  const active = step === 'review' ? steps.length - 1 : guided && step === 'thought' ? 1 : 0;
+  return (
+    <View
+      accessibilityLabel={`Step ${active + 1} of ${steps.length}: ${steps[active]}`}
+      style={[ui.row, { gap: 8 }]}
+    >
+      {steps.map((label, index) => (
+        <View key={label} style={{ flex: 1, gap: 5 }}>
+          <View
+            style={{
+              height: 4,
+              borderRadius: 2,
+              backgroundColor: index <= active ? c.forest : c.mist,
+            }}
+          />
+          <Text style={[ui.small, { color: index === active ? c.ink : c.secondary }]}>{label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const reading = StyleSheet.create({
+  stickyActions: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    backgroundColor: c.background,
+    borderTopWidth: 1,
+    borderTopColor: c.line,
+  },
+  header: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 8,
+    borderBottomWidth: 1,
+    borderColor: c.cream,
+  },
+  iconButton: {
+    width: 54,
+    height: 54,
+    borderRadius: 18,
+    backgroundColor: c.forest,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  passage: { backgroundColor: c.cream, gap: 8 },
+  composer: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 9,
+    backgroundColor: c.cream,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+  },
+  secondaryAction: { alignItems: 'center', justifyContent: 'center', minHeight: 48, padding: 8 },
+  book: { borderWidth: 1, borderColor: c.cream, padding: 14 },
+  thumbnail: { backgroundColor: c.paper, borderRadius: 13, padding: 3 },
+  removePage: {
+    minHeight: 48,
+    paddingHorizontal: 9,
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  promptCard: { backgroundColor: c.mist, alignItems: 'flex-start' },
+  voiceArea: {
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 18,
+    backgroundColor: c.paper,
+    borderRadius: 24,
+  },
+  busy: { backgroundColor: c.mist, padding: 12, borderRadius: 12 },
+});

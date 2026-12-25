@@ -14,10 +14,14 @@ const dummyHash = await argon2.hash(randomBytes(32), hashOptions);
 const digest = token => createHash('sha256').update(token).digest('hex');
 const unauthorized = res => res.status(401).json({ error: 'Authentication required' });
 
+export async function findSession(authorization) {
+  const token = /^Bearer ([\w-]{43})$/i.exec(authorization ?? '')?.[1];
+  if (!token) return null;
+  return Session.findOne({ digest: digest(token), expiresAt: { $gt: new Date() } });
+}
+
 export async function authenticate(req, res, next) {
-  const token = /^Bearer ([\w-]{43})$/i.exec(req.get('authorization') ?? '')?.[1];
-  if (!token) return unauthorized(res);
-  const session = await Session.findOne({ digest: digest(token), expiresAt: { $gt: new Date() } });
+  const session = await findSession(req.get('authorization'));
   if (!session) return unauthorized(res);
   req.owner = session.owner;
   req.sessionId = session.id;

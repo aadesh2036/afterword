@@ -1,7 +1,8 @@
 import { ReadingUpload } from './upload';
 import { apiFetch } from './api';
 
-export type Language = 'en' | 'hi' | 'mr';
+import type { Language } from '../constants/languages';
+export type { Language };
 export type Book = {
   _id: string;
   title: string;
@@ -32,12 +33,16 @@ export async function request<T>(
   token = '',
   data?: object,
   method = data ? 'POST' : 'GET',
+  signal?: AbortSignal,
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = 'Bearer ' + token;
   const upload = data instanceof ReadingUpload;
   if (data) headers['Content-Type'] = upload ? data.contentType : 'application/json';
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  signal?.addEventListener('abort', cancel);
   const timer = setTimeout(
     () => controller.abort(),
     ['/reading/parse', '/reading/discuss'].includes(path) ? 125000 : 60000,
@@ -59,6 +64,7 @@ export async function request<T>(
     }
     return body;
   } finally {
+    signal?.removeEventListener('abort', cancel);
     clearTimeout(timer);
   }
 }
@@ -78,10 +84,20 @@ export type Turn = { reader: string; assistant: string };
 
 export async function streamDiscussion(
   token: string,
-  data: { language: Language; passage: string; interpretation: string; history: Turn[] },
+  data: {
+    language: Language;
+    passage: string;
+    interpretation: string;
+    history: Turn[];
+    voice?: boolean;
+  },
   update: (reply: string) => void,
+  signal?: AbortSignal,
 ) {
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  signal?.addEventListener('abort', cancel);
   const timer = setTimeout(() => controller.abort(), 120000);
   try {
     const response = await apiFetch('/reading/discuss', {
@@ -114,7 +130,7 @@ export async function streamDiscussion(
         if (!line.trim()) continue;
         const part = JSON.parse(line);
         if (part.error) throw new Error(part.error);
-        if (part.done && answer.trim()) return answer.trim();
+        if (part.done && answer.trim()) return { assistant: answer.trim(), last: part.understood === true };
         if (part.delta) {
           answer += part.delta;
           update(answer);
@@ -123,6 +139,7 @@ export async function streamDiscussion(
     }
     throw new Error('Reply interrupted. Your message is ready to retry.');
   } finally {
+    signal?.removeEventListener('abort', cancel);
     clearTimeout(timer);
   }
 }
