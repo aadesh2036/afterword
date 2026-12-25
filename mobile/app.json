@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "afterword.",
+    "slug": "afterword",
+    "scheme": "afterword",
+    "version": "1.0.0",
+    "icon": "./assets/images/afterword-icon.png",
+    "backgroundColor": "#F1EFE6",
+    "userInterfaceStyle": "light",
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/afterword-icon.png",
+        "backgroundColor": "#F1EFE6"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-camera",
+      "expo-audio",
+      "expo-image-picker",
+      "expo-secure-store",
+      "expo-asset"
+    ]
+  }
+}
