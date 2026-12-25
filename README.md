@@ -1,8 +1,64 @@
-# afterword.
+<div align="center">
 
-*a companion for the curious mind*
+<img src="docs/branding/afterword-readme.svg" width="420" alt="afterword. — a companion for the curious mind" />
 
-A book journal for the Sarvam AI Year-End Hackathon. Expo SDK 58 and Express use MongoDB Atlas for private journals.
+**An AI-powered reading companion for physical book readers.**
+
+Sarvam AI Year-End Hackathon · Read More Books track
+
+[App preview](#app-preview) · [Features](#features) · [AI stack](#ai-stack) · [Run on Android](#test-the-journal-on-android)
+
+</div>
+
+## About afterword.
+
+afterword. helps readers understand difficult passages, reflect in their own words and remember what they learn. Every book has its own journal, organized by chapter or date. A human-first AI companion supports the reader's interpretation through text, camera and live voice.
+
+**Read & understand → Reflect → Recall → Repeat**
+
+## App preview
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/preview/welcome.png" alt="Welcome screen with Pip the reading owl and a motivational quote" width="250" /><br/><strong>Meet Pip</strong></td>
+    <td align="center" width="33%"><img src="docs/preview/home.png" alt="Home screen with current book and Understand, Reflect and Recall actions" width="250" /><br/><strong>Your reading journal</strong></td>
+    <td align="center" width="33%"><img src="docs/preview/passage.png" alt="Passage capture with camera, gallery and language selection" width="250" /><br/><strong>Scan a passage</strong></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/preview/live.png" alt="Live voice discussion with transcription and volume waveform" width="250" /><br/><strong>Talk it through</strong></td>
+    <td align="center"><img src="docs/preview/reflection.png" alt="Editable AI-drafted reflection with save button" width="250" /><br/><strong>Make it yours</strong></td>
+    <td align="center"><img src="docs/preview/recall.png" alt="Recall practice showing a previously saved reflection" width="250" /><br/><strong>Remember what matters</strong></td>
+  </tr>
+</table>
+
+*Screens captured from the current app UI in a simulated mobile preview using illustrative reading data and mock AI responses.*
+
+## Features
+
+- **Book journals** — organize your reading by chapter or date and return to your current book.
+- **Read & understand** — scan up to five pages or paste a passage, then share your interpretation with a contextual AI companion.
+- **Live conversation** — real-time captions, voice replies, reactive waveforms and adjustable speech speed. The AI closes when your understanding seems clear.
+- **Reflect** — turn your voice or written thoughts into an editable, personal journal entry.
+- **Recall** — revisit saved reflections using reveal-based review.
+
+## AI stack
+
+| Technology | Role |
+| --- | --- |
+| Sarvam 105B Conversations | Passage discussion and first-person reflection drafting |
+| Saaras v4 | Live transcription and recorded voice input across 23 languages |
+| Bulbul v4 Flash | Spoken responses in 11 languages |
+| Sarvam Document AI | Extract text from photographed book pages |
+| React Native · Expo · TypeScript | Android-first mobile interface |
+| Express · MongoDB Atlas | Authenticated API and private book journals |
+
+## Brand identity
+
+The supplied open-book symbol and Nunito typography carry through the app. Deep Forest (`#26372F`), Paper (`#F1EFE6`) and Muted Forest (`#536359`) form the core palette.
+
+<img src="docs/branding/afterword-primary-outlined.svg" width="150" alt="Primary logo on Paper" /> <img src="docs/branding/afterword-dark-outlined.svg" width="150" alt="Reversed logo on Deep Forest" />
+
+[Horizontal logo](docs/branding/afterword-horizontal-outlined.svg) · [Open-book icon](docs/branding/afterword-icon.svg) · [Product requirements](PRD.md)
 
 ## Test the journal on Android
 
