@@ -1,0 +1,159 @@
+import express from 'express';
+import helmet from 'helmet';
+import mongoose from 'mongoose';
+import { z } from 'zod';
+import { authenticate, authRoutes } from './auth.js';
+import { Book, Item, Reader, kinds } from './models.js';
+
+const id = z.string().regex(/^[a-f\d]{24}$/i);
+const text = max => z.string().trim().min(1).max(max);
+const language = text(35).regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i);
+const bookInput = z.strictObject({ title: text(300), author: text(200).optional() });
+const content = z.strictObject({
+  original: text(12000), language, page: text(40).optional(), word: text(150).optional(),
+  approved: z.strictObject({
+    language, explanation: text(4000).optional(), example: text(1000).optional(),
+    translation: text(12000).optional(), note: text(4000).optional(),
+    learning: text(2000).optional(), personalInsight: text(2000).optional(),
+  }).optional(),
+});
+const createItem = content.extend({ kind: z.enum(kinds), clientId: z.uuid() });
+const version = z.int().nonnegative();
+const pagination = z.strictObject({ before: id.optional(), kind: z.enum(kinds).optional() });
+const missing = res => res.status(404).json({ error: 'Not found' });
+
+async function touchBook(owner, book, session) {
+  const result = await Book.updateOne({ owner, _id: book }, { $inc: { revision: 1 } }, { session });
+  return result.matchedCount === 1;
+}
+
+export function createApp({ production = false } = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+  if (production) app.set('trust proxy', 'loopback');
+  app.use(helmet());
+  app.use((req, res, next) => {
+    const local = ['127.0.0.1', '::ffff:127.0.0.1', '::1'].includes(req.socket.remoteAddress);
+    if (req.path !== '/health' && !req.secure && (production || !local)) {
+      return res.status(403).json({ error: 'HTTPS required' });
+    }
+    next();
+  });
+  app.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  app.use(express.json({ limit: '128kb' }));
+  app.get('/health', (req, res) => {
+    const ready = mongoose.connection.readyState === 1;
+    res.status(ready ? 200 : 503).json({ ready });
+  });
+  app.use('/auth', authRoutes());
+  app.use(authenticate);
+
+  app.get('/me', async (req, res) => {
+    res.json(await Reader.findById(req.owner).select('email language currentBook'));
+  });
+
+  app.patch('/me', async (req, res) => {
+    const patch = z.strictObject({
+      language: z.enum(['en', 'hi']).optional(), currentBook: id.nullable().optional(),
+    }).parse(req.body);
+    const reader = await mongoose.connection.transaction(async session => {
+      if (patch.currentBook && !await touchBook(req.owner, patch.currentBook, session)) return null;
+      return Reader.findByIdAndUpdate(req.owner, { $set: patch }, { session, new: true })
+        .select('email language currentBook');
+    });
+    return reader ? res.json(reader) : missing(res);
+  });
+
+  app.post('/books', async (req, res) => {
+    const data = bookInput.parse(req.body);
+    const book = await mongoose.connection.transaction(async session => {
+      const created = await new Book({ ...data, owner: req.owner }).save({ session });
+      await Reader.updateOne({ _id: req.owner }, { currentBook: created._id }, { session });
+      return created;
+    });
+    res.status(201).json(book);
+  });
+
+  app.get('/books', async (req, res) => {
+    const { before } = pagination.omit({ kind: true }).parse(req.query);
+    const filter = { owner: req.owner };
+    if (before) filter._id = { $lt: before };
+    res.json(await Book.find(filter).sort({ _id: -1 }).limit(50));
+  });
+
+  app.param('book', (req, res, next, value) => {
+    req.book = id.parse(value);
+    next();
+  });
+
+  app.delete('/books/:book', async (req, res) => {
+    const { owner, book } = req;
+    const deleted = await mongoose.connection.transaction(async session => {
+      const result = await Book.deleteOne({ owner, _id: book }, { session });
+      if (!result.deletedCount) return false;
+      await Item.deleteMany({ owner, book }, { session });
+      await Reader.updateOne({ _id: owner, currentBook: book }, { currentBook: null }, { session });
+      return true;
+    });
+    return deleted ? res.sendStatus(204) : missing(res);
+  });
+
+  const path = '/books/:book/items';
+  app.post(path, async (req, res) => {
+    const data = createItem.parse(req.body);
+    const { owner, book } = req;
+    const result = await mongoose.connection.transaction(async session => {
+      if (!await touchBook(owner, book, session)) return null;
+      const existing = await Item.findOne({ owner, book, clientId: data.clientId }).session(session);
+      if (existing) return { status: 200, item: existing };
+      const item = await new Item({ ...data, owner, book }).save({ session });
+      return { status: 201, item };
+    });
+    return result ? res.status(result.status).json(result.item) : missing(res);
+  });
+
+  app.get(path, async (req, res) => {
+    const { owner, book } = req;
+    const { before, kind } = pagination.parse(req.query);
+    if (!await Book.exists({ owner, _id: book })) return missing(res);
+    const filter = { owner, book };
+    if (kind) filter.kind = kind;
+    if (before) filter._id = { $lt: before };
+    res.json(await Item.find(filter).sort({ _id: -1 }).limit(50));
+  });
+
+  app.param('item', async (req, res, next, value) => {
+    req.item = await Item.findOne({ owner: req.owner, book: req.book, _id: id.parse(value) });
+    if (!req.item) return missing(res);
+    next();
+  });
+  app.get(path + '/:item', (req, res) => res.json(req.item));
+  app.put(path + '/:item', async (req, res) => {
+    const { version: expected, ...data } = content.extend({ version }).parse(req.body);
+    const item = req.item;
+    if (item.__v !== expected) return res.sendStatus(409);
+    for (const key of Object.keys(content.shape)) item.set(key, data[key]);
+    item.set({ prompt: undefined, dueOn: null, stage: 0 });
+    res.json(await item.save());
+  });
+  app.delete(path + '/:item', async (req, res) => {
+    await req.item.deleteOne();
+    res.sendStatus(204);
+  });
+
+  app.use((req, res) => missing(res));
+  app.use((error, req, res, next) => {
+    if (error instanceof z.ZodError || error instanceof mongoose.Error.ValidationError ||
+        error.type === 'entity.parse.failed' || error instanceof URIError) {
+      return res.status(400).json({ error: 'Invalid request' });
+    }
+    if (error instanceof mongoose.Error.VersionError || error.code === 11000) return res.sendStatus(409);
+    if (error.status === 413 || error.status === 415) return res.sendStatus(error.status);
+    console.error('Request failed', error.name);
+    res.sendStatus(500);
+  });
+  return app;
+}

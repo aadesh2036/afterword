@@ -2,7 +2,7 @@
 
 *a companion for the curious mind*
 
-An Expo SDK 58 scaffold for the Sarvam AI Year-End Hackathon. The welcome screen and development checks run independently of the future Express backend.
+An Expo SDK 58 scaffold for the Sarvam AI Year-End Hackathon. The welcome screen and development checks run independently of the Express API.
 
 ## Run on Android
 
@@ -30,7 +30,49 @@ Tap **Device checks** on the welcome screen. The link and route are available on
 - Try denying camera or microphone access. Expect guidance and a usable screen. Restore access under Android Settings → Apps → Expo Go → Permissions.
 - Tap **Check backend** after configuring the server below. Media stays local and may be cached on the device.
 
-## Connect a backend later
+## Start the Express API
+
+Use Node 24 LTS. From the repository root run `cd backend`, then `npm ci` for a fresh checkout. Copy `.env.example` to `.env` only if the latter is missing. Set `MONGODB_URI` in `backend/.env` to your Atlas driver connection string, including the database user and URL-encoded password. Restrict the Atlas network access list to the server IP and grant the database user read/write access to the `afterword` database. Use `MONGODB_DB` to override that database name, even when the URI contains a database path. Atlas or a local replica set is required for transactions.
+
+Run `npm start` and check `curl http://127.0.0.1:3000/health` in another terminal. Startup builds indexes and checks replica set support before accepting requests. Run `npm test` for isolated API tests. The first run downloads a MongoDB test binary and uses a disposable local replica set.
+
+### API contract
+
+Send JSON. All private routes require `Authorization: Bearer <token>`. Use Expo SecureStore for the token when connecting the mobile client. The current mobile smoke screen calls only the health route.
+
+| Route | Behavior |
+| --- | --- |
+| POST /auth/register | Supply email and password (15–256 characters). Returns 204 for both new and existing addresses. |
+| POST /auth/login | Same fields. Returns a random opaque token and a seven-day absolute expiry. |
+| POST /auth/logout or /auth/logout-all | Revoke the current session or all sessions belonging to this reader. |
+| GET or PATCH /me | Read profile or set language (en/hi) and currentBook (owned book ID or null). |
+| POST or GET /books | Create by title and optional author, or list owned books. Creation selects the book. |
+| DELETE /books/:book | Atomically delete the owned book, its items and its active selection. |
+| POST or GET /books/:book/items | Create or list items. Reuse a client-generated UUID per logical save. The first save wins. |
+| GET, PUT or DELETE /books/:book/items/:item | Read, replace content or delete. Send the current `__v` as `version` on PUT. Stale writes return 409. Editing clears generated prompts and review progress. |
+
+Lists return up to 50 records, descending by ID. Pass the last ID as `?before=` for the next page. Items also accept `?kind=`. Supported kinds are quote, vocabulary, insight and reflection. A vocabulary item requires a word. Example POST body follows.
+
+```json
+{
+  "clientId": "f77bba17-0bd7-4cb9-a83c-07d23af1e228",
+  "kind": "vocabulary",
+  "original": "The lantern flickered.",
+  "language": "en",
+  "word": "flickered",
+  "approved": { "language": "en", "explanation": "Shone unsteadily." }
+}
+```
+
+For PUT omit clientId and kind, include version and supply the complete replacement content. See [models](backend/src/models.js) for fields and indexes. Store approved text only. Session tokens are stored as SHA-256 digests. Expiry is checked per request independently of MongoDB TTL cleanup.
+
+### Deployment
+
+Use `NODE_ENV=production` to bind to loopback and require MongoDB TLS. Terminate HTTPS at a trusted local reverse proxy that overwrites X-Forwarded-Proto and X-Forwarded-For. Keep the API port private. Development permits HTTP on loopback and exposes only the health check over plain LAN HTTP. Use HTTPS for phone authentication.
+
+Login and registration share process-local IP and email rate limits. Configure shared throttling at the gateway before scaling to multiple instances. Email is an unverified login identifier. Account recovery, email verification, mobile synchronization and review generation are outside this API setup.
+
+## Connect Expo Go to the API
 
 From `mobile/`, copy the example once and find the Wi-Fi interface's IPv4 address.
 
@@ -47,7 +89,7 @@ EXPO_PUBLIC_API_URL=http://192.168.1.42:3000
 
 Reload the app after saving. On the phone, localhost points to the phone itself. Keep Sarvam keys, MongoDB credentials and all other secrets on the backend. Expo embeds public variables in the client bundle, even when Git ignores the file.
 
-The check sends `GET /health` with an eight-second timeout. When implementing Express, listen on the LAN interface or `0.0.0.0` on port 3000 and return a 2xx response. A 404 means an HTTP server answered but the route is missing. No backend runs in this scaffold.
+The check sends `GET /health` with an eight-second timeout. Expect HTTP 200 and `{"ready":true}` once connected.
 
 ## Fedora network troubleshooting
 
@@ -72,7 +114,7 @@ sudo firewall-cmd --zone=home --add-port=3000/tcp --timeout=30m
 | `mobile/components/` | Reusable controls |
 | `mobile/services/api.ts` | Fetch wrapper returning the HTTP response |
 | `mobile/hooks/`, `types/`, `utils/` | Hooks, declarations and helpers |
-| `backend/` | Reserved for Express and MongoDB Atlas. Git omits empty directories. |
+| `backend/` | Express API, Mongoose models and integration tests |
 
 ## Validate from mobile/
 

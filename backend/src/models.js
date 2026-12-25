@@ -1,0 +1,70 @@
+import mongoose from 'mongoose';
+
+const { Schema, model } = mongoose;
+const options = { timestamps: true, strict: 'throw', optimisticConcurrency: true };
+const owner = { type: Schema.Types.ObjectId, ref: 'Reader', required: true, immutable: true };
+const text = (maxlength, required = false) => ({ type: String, trim: true, maxlength, required });
+
+const reader = new Schema({
+  email: { ...text(254, true), lowercase: true, unique: true },
+  passwordHash: { type: String, required: true, select: false },
+  language: { type: String, enum: ['en', 'hi'], default: 'en' },
+  currentBook: { type: Schema.Types.ObjectId, ref: 'Book', default: null },
+}, options);
+
+const session = new Schema({
+  owner,
+  digest: { type: String, required: true, unique: true, select: false },
+  expiresAt: { type: Date, required: true, expires: 0 },
+}, options);
+session.index({ owner: 1 });
+
+const book = new Schema({
+  owner,
+  title: text(300, true),
+  author: text(200),
+  // Concurrent child creation and book deletion must contend on the parent.
+  revision: { type: Number, default: 0, select: false },
+}, options);
+book.index({ owner: 1, _id: -1 });
+
+export const kinds = ['quote', 'vocabulary', 'insight', 'reflection'];
+const item = new Schema({
+  owner,
+  book: { type: Schema.Types.ObjectId, ref: 'Book', immutable: true, required: true },
+  clientId: { ...text(36, true), immutable: true },
+  kind: { type: String, enum: kinds, required: true, immutable: true },
+  original: text(12000, true),
+  language: text(35, true),
+  page: text(40),
+  word: { ...text(150), required() { return this.kind === 'vocabulary'; } },
+  approved: new Schema({
+    language: text(35, true),
+    explanation: text(4000),
+    example: text(1000),
+    translation: text(12000),
+    note: text(4000),
+    learning: text(2000),
+    personalInsight: text(2000),
+  }, { _id: false, strict: 'throw' }),
+  prompt: new Schema({
+    question: text(1000, true),
+    answer: text(2000, true),
+  }, { _id: false, strict: 'throw' }),
+  // Calendar dates stay independent of the database server's time zone.
+  dueOn: { type: String, default: null, match: /^\d{4}-\d{2}-\d{2}$/ },
+  stage: { type: Number, min: 0, max: 3, default: 0 },
+}, options);
+item.index({ owner: 1, book: 1, clientId: 1 }, { unique: true });
+item.index({ owner: 1, book: 1, _id: -1 });
+item.index({ owner: 1, book: 1, kind: 1, _id: -1 });
+item.index({ owner: 1, book: 1, dueOn: 1 });
+
+export const Reader = model('Reader', reader);
+export const Session = model('Session', session);
+export const Book = model('Book', book);
+export const Item = model('Item', item);
+
+export async function ensureIndexes() {
+  await Promise.all([Reader, Session, Book, Item].map(m => m.createIndexes()));
+}

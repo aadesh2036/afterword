@@ -1,0 +1,98 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
+import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
+import request from 'supertest';
+import { createApp } from '../src/app.js';
+import { Reader, Item, Session, ensureIndexes } from '../src/models.js';
+
+process.env.MONGOMS_DISTRO ??= 'ubuntu-22.04';
+let db;
+const api = request(createApp());
+const password = 'a long test password only';
+before(async () => {
+  db = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  await mongoose.connect(db.getUri(), { autoIndex: false });
+  await ensureIndexes();
+});
+after(async () => {
+  await mongoose.disconnect();
+  await db?.stop();
+});
+
+async function account(email) {
+  const credentials = { email, password };
+  await api.post('/auth/register').send(credentials).expect(204);
+  const { body } = await api.post('/auth/login').send(credentials).expect(200);
+  return { Authorization: 'Bearer ' + body.token };
+}
+
+test('credentials, session storage and revocation', async () => {
+  await api.get('/books').expect(401);
+  const email = 'one@example.com';
+  const auth = await account(email);
+  await api.post('/auth/register').send({ email: email.toUpperCase(), password }).expect(204);
+  assert.equal(await Reader.countDocuments({ email }), 1);
+  await api.post('/auth/login').send({ email, password: password + 'x' }).expect(401);
+  await api.post('/auth/login').send({ email: { $ne: null }, password }).expect(400);
+  const { body } = await api.get('/me').set(auth).expect(200);
+  assert.equal(body.passwordHash, undefined);
+  const reader = await Reader.findById(body._id).select('+passwordHash');
+  assert.match(reader.passwordHash, /^\$argon2id/);
+  const session = await Session.findOne({ owner: body._id }).select('+digest');
+  assert.equal(session.digest.length, 64);
+  await api.post('/auth/logout').set(auth).expect(204);
+  await api.get('/me').set(auth).expect(401);
+  const expired = await account('expired@example.com');
+  await Session.updateMany({}, { expiresAt: new Date(0) });
+  await api.get('/me').set(expired).expect(401);
+});
+
+test('private books, retry-safe writes, edit conflicts and cascading removal', async () => {
+  const a = await account('a@example.com');
+  const b = await account('b@example.com');
+  const book = (await api.post('/books').set(a).send({ title: 'Reading' }).expect(201)).body;
+  const path = '/books/' + book._id;
+  const items = path + '/items';
+  const data = { clientId: crypto.randomUUID(), original: 'A thought', language: 'en', kind: 'reflection' };
+  await api.post(items).set(b).send(data).expect(404);
+  await api.patch('/me').set(b).send({ currentBook: book._id }).expect(404);
+  await api.post(items).set(a).send({ ...data, owner: book.owner }).expect(400);
+  const saves = await Promise.all([1, 2].map(() => api.post(items).set(a).send(data)));
+  assert.deepEqual(saves.map(s => s.status).sort(), [200, 201]);
+  const item = saves[0].body;
+  assert.equal(item._id, saves[1].body._id);
+  const url = items + '/' + item._id;
+  await api.get(items).set(b).expect(404);
+  await api.get(url).set(b).expect(404);
+  await api.put(url).set(b).send({}).expect(404);
+  await api.delete(url).set(b).expect(404);
+  await api.delete(path).set(b).expect(404);
+  await Item.updateOne({ _id: item._id }, { stage: 2, dueOn: '2026-12-31', prompt: { question: 'Q', answer: 'A' } });
+  const edit = { version: item.__v, original: 'New thought', language: 'en' };
+  const updated = await api.put(url).set(a).send(edit).expect(200);
+  assert.equal(updated.body.prompt, undefined);
+  assert.equal(updated.body.stage, 0);
+  await api.put(url).set(a).send(edit).expect(409);
+  await api.delete(path).set(a).expect(204);
+  assert.equal(await Item.countDocuments({ book: book._id }), 0);
+  assert.equal((await api.get('/me').set(a)).body.currentBook, null);
+  await api.post('/auth/logout-all').set(a).expect(204);
+  await api.get('/me').set(a).expect(401);
+  await api.get('/me').set(b).expect(200);
+});
+
+test('production requires HTTPS via the local reverse proxy', async () => {
+  const production = request(createApp({ production: true }));
+  await production.get('/me').expect(403);
+  await production.get('/me').set('X-Forwarded-Proto', 'https').expect(401);
+  await production.get('/health').expect(200);
+});
+
+test('login attempts are throttled before hashing', async () => {
+  const limited = request(createApp());
+  for (let i = 0; i < 20; i++) {
+    await limited.post('/auth/login').send({}).expect(400);
+  }
+  await limited.post('/auth/login').send({}).expect(429);
+});
