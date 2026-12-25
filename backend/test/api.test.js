@@ -96,3 +96,101 @@ test('login attempts are throttled before hashing', async () => {
   }
   await limited.post('/auth/login').send({}).expect(429);
 });
+
+test('guided reading requires the reader first and saves only the approved entry', async t => {
+  const auth = await account('guided@example.com');
+  const oldKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = 'mock';
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = oldKey;
+  });
+  const responses = [
+    { job_id: 'test', status: 'completed' },
+    { documents: ['b', 'a'].map(filename => ({ filename, pages: [{ blocks: [{ text: filename }] }] })) },
+    { transcript: 'माझे मत' },
+    { choices: [{ message: { content: 'What changed?' } }] },
+    { audios: ['QQ=='] },
+    { choices: [{ message: { content: 'My own idea.' } }] },
+  ];
+  const fetchMock = t.mock.method(global, 'fetch', async () => Response.json(responses.shift()));
+  const scan = api.post('/reading/parse').set(auth).field('language','en');
+  const jpg = Buffer.from([255,216,255,217]);
+  for (let i=0;i<6;i++) scan.attach('file',jpg,'a.jpg');
+  await scan.expect(400);
+  await api.post('/reading/discuss').set(auth).send({passage:'A'}).expect(400);
+  await api.post('/reading/speak').expect(401);
+  assert.equal(fetchMock.mock.callCount(),0);
+  const pages = await api.post('/reading/parse').set(auth).field('language','en')
+    .attach('file',jpg,'a.jpg').attach('file',jpg,'b.jpg').expect(200);
+  assert.equal(pages.body.text,'a\n\nb');
+  const voice = await api.post('/reading/transcribe').set(auth).field('language','mr')
+    .attach('file',Buffer.from('0000ftyp'),'clip.m4a').expect(200);
+  const data = {language:'mr', passage:pages.body.text, interpretation:voice.body.text, questions:[]};
+  const follow = await api.post('/reading/discuss').set(auth).send({...data,action:'ask'}).expect(200);
+  await api.post('/reading/speak').set(auth).send({language:'hi',text:follow.body.text}).expect(200);
+  const draft = await api.post('/reading/discuss').set(auth)
+    .send({...data,questions:[follow.body.text],action:'polish'}).expect(200);
+  const book = (await api.post('/books').set(auth).send({title:'Example',organization:'chapter'}).expect(201)).body;
+  const path = '/books/'+book._id+'/items';
+  assert.equal((await api.get(path).set(auth)).body.length,0);
+  const item = {kind:'reflection', clientId:crypto.randomUUID(), chapter:'One', language:'mr',
+    original:voice.body.text, passage:data.passage, approved:{language:'mr',note:draft.body.text}};
+  await api.post(path).set(auth).send(item).expect(201);
+  const [entry] = (await api.get(path+'?kind=reflection').set(auth).expect(200)).body;
+  assert.equal(entry.chapter,'One');
+  assert.equal(entry.approved.note,draft.body.text);
+  assert.equal(entry.original,'माझे मत');
+  assert.equal(fetchMock.mock.callCount(),6);
+});
+
+test('polish uses the conversational model and rejects truncated answers', async t => {
+  const auth = await account('reasoning@example.com');
+  const originalKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = 'mock';
+  t.after(() => {
+    if (originalKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = originalKey;
+  });
+  const provider = t.mock.method(global, 'fetch', async (_, options) => {
+    const { model, messages } = JSON.parse(options.body);
+    assert.equal(model, 'sarvam-105b-conversations');
+    assert.deepEqual(messages.slice(1), [{role:'user',content:'My thought'}]);
+    return Response.json({ choices: [{ finish_reason: 'length', message: { content: null } }] });
+  });
+  const data = { language: 'mr', passage: 'Small steps', interpretation: 'My thought', action: 'polish', questions: [] };
+  const response = await api.post('/reading/discuss').set(auth).send(data).expect(502);
+  assert.match(response.body.error, /did not finish/);
+  assert.equal(provider.mock.callCount(), 1);
+});
+
+test('conversation streams multilingual turns in order and keeps assistant words out of polish', async t => {
+  const auth = await account('conversation@example.com');
+  const previous = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = 'mock';
+  t.after(() => {
+    if (previous === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = previous;
+  });
+  const history = [{ reader: 'My first idea', assistant: 'What about a different idea?' }];
+  const calls = [];
+  t.mock.method(global, 'fetch', async (_, options) => {
+    const body = JSON.parse(options.body);
+    calls.push(body);
+    if (!body.stream) return Response.json({ choices: [{ message: { content: 'Edited note' } }] });
+    const encoded = new TextEncoder().encode(
+      'data: {"choices":[{"delta":{"content":"तुला "}}]}\r\n\r\n' +
+      'data: {"choices":[{"delta":{"content":"काय वाटते?"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+    );
+    return new Response(new ReadableStream({start(controller) {
+      for (const byte of encoded) controller.enqueue(Uint8Array.of(byte));
+      controller.close();
+    }}));
+  });
+  const input = { language: 'mr', passage: 'An excerpt', interpretation: 'My reply', history };
+  const chat = await api.post('/reading/discuss').set(auth).send({...input, action:'ask',stream:true}).expect(200);
+  assert.deepEqual(chat.text.trim().split('\n').map(line=>JSON.parse(line)),[{delta:'तुला '},{delta:'काय वाटते?'},{done:true}]);
+  assert.deepEqual(calls[0].messages.slice(-3).map(m=>m.content),['My first idea','What about a different idea?','My reply']);
+  await api.post('/reading/discuss').set(auth).send({...input,action:'polish'}).expect(200);
+  assert.deepEqual(calls[1].messages.slice(1),[{role:'user',content:'My reply'}]);
+});

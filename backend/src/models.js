@@ -8,7 +8,7 @@ const text = (maxlength, required = false) => ({ type: String, trim: true, maxle
 const reader = new Schema({
   email: { ...text(254, true), lowercase: true, unique: true },
   passwordHash: { type: String, required: true, select: false },
-  language: { type: String, enum: ['en', 'hi'], default: 'en' },
+  language: { type: String, enum: ['en', 'hi', 'mr'], default: 'en' },
   currentBook: { type: Schema.Types.ObjectId, ref: 'Book', default: null },
 }, options);
 
@@ -21,6 +21,7 @@ session.index({ owner: 1 });
 
 const book = new Schema({
   owner,
+  organization: { type: String, enum: ['date', 'chapter'], default: 'date' },
   title: text(300, true),
   author: text(200),
   // Concurrent child creation and book deletion must contend on the parent.
@@ -36,6 +37,8 @@ const item = new Schema({
   kind: { type: String, enum: kinds, required: true, immutable: true },
   original: text(12000, true),
   language: text(35, true),
+  chapter: text(120),
+  passage: text(20000),
   page: text(40),
   word: { ...text(150), required() { return this.kind === 'vocabulary'; } },
   approved: new Schema({

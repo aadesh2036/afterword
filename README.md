@@ -2,23 +2,37 @@
 
 *a companion for the curious mind*
 
-An Expo SDK 58 scaffold for the Sarvam AI Year-End Hackathon. The welcome screen and development checks run independently of the Express API.
+A book journal for the Sarvam AI Year-End Hackathon. Expo SDK 58 and Express use MongoDB Atlas for private journals.
 
-## Run on Android
+## Test the journal on Android
 
-Use Node.js 24 LTS with npm on Fedora. Open this repository in VS Code and run the following in its terminal on a fresh checkout.
+Use Node 24 LTS. On a fresh checkout run `npm ci` in both `backend/` and `mobile/`. Set `MONGODB_URI` and `SARVAM_API_KEY` in `backend/.env`. Start these terminals from the repository root.
+
+**Terminal 1**
+
+```bash
+cd backend
+npm run dev
+```
+
+**Terminal 2**
+
+Connect the Android phone by USB, enable USB debugging and approve your laptop on the phone. Keep the phone and laptop on the same Wi-Fi for Metro. On Fedora the `android-tools` package provides adb.
 
 ```bash
 cd mobile
-npm ci
+adb devices
 npm start
 ```
 
-On subsequent runs, use `npm start` from `mobile/`. The script starts Metro in Expo Go mode over LAN. Leave the terminal running.
+Check that adb reports `device`. With a local HTTP API URL, npm start attempts USB forwarding on the configured port (default 3000) and uses loopback when forwarding succeeds. Look for “Android USB forwarding ready” in the terminal. If the phone connects later, restart npm start. Keep USB connected and scan Metro’s QR code in [Expo Go for SDK 58](https://expo.dev/go?device=true&platform=android&sdkVersion=58). For a deployed HTTPS API set `EXPO_PUBLIC_API_URL` in `mobile/.env` and run `npm start`.
 
-1. Put the phone and laptop on the same trusted Wi-Fi network.
-2. Install [Expo Go for SDK 58 on Android](https://expo.dev/go?device=true&platform=android&sdkVersion=58). If Expo Go reports a version mismatch, check the SDK selected on that page.
-3. In Expo Go, tap **Scan QR code** and scan the terminal QR. Check the book icon, name and tagline. No Android Studio, emulator or native build is required.
+1. Create an account with a 15+ character password. Start a journal and choose chapter or date grouping.
+2. **Log my thoughts** accepts typed text or several 28-second recordings. Tap Transcribe for each clip. Check the transcript, review and shorten it, then save.
+3. **Read & understand** accepts pasted text or up to five camera/gallery pages. Choose the printed language, extract and correct the passage. Choose English, Hindi or Marathi for the conversation. Give your interpretation first. Send a message for a streamed reply. In guided chat, stopping a voice turn (or reaching 28 seconds) automatically transcribes it, sends it and plays the response. The last eight exchanges inform each reply. Polish combines all your messages and any unsent draft, excluding assistant text. Review and edit before saving.
+4. Open the saved entry to compare the short note with your words. Switch books and restart to verify persistence.
+
+Typing and saving your own words uses no Sarvam credits. Extraction, transcription, spoken prompts, follow-ups and polishing each call Sarvam on demand. The app sends the selected passage and thoughts for guided discussion. The journal stores text, including the reviewed passage and original interpretation. Audio and photos are temporary. Run `npm test` in backend for a mocked Sarvam flow.
 
 ## Device checks
 
@@ -38,14 +52,14 @@ Run `npm start` and check `curl http://127.0.0.1:3000/health` in another termina
 
 ### API contract
 
-Send JSON. All private routes require `Authorization: Bearer <token>`. Use Expo SecureStore for the token when connecting the mobile client. The current mobile smoke screen calls only the health route.
+Send JSON. All private routes require `Authorization: Bearer <token>`. The mobile client stores the token in Expo SecureStore. The current mobile smoke screen calls only the health route.
 
 | Route | Behavior |
 | --- | --- |
 | POST /auth/register | Supply email and password (15–256 characters). Returns 204 for both new and existing addresses. |
 | POST /auth/login | Same fields. Returns a random opaque token and a seven-day absolute expiry. |
 | POST /auth/logout or /auth/logout-all | Revoke the current session or all sessions belonging to this reader. |
-| GET or PATCH /me | Read profile or set language (en/hi) and currentBook (owned book ID or null). |
+| GET or PATCH /me | Read profile or set language (en/hi/mr) and currentBook (owned book ID or null). |
 | POST or GET /books | Create by title and optional author, or list owned books. Creation selects the book. |
 | DELETE /books/:book | Atomically delete the owned book, its items and its active selection. |
 | POST or GET /books/:book/items | Create or list items. Reuse a client-generated UUID per logical save. The first save wins. |
@@ -68,11 +82,11 @@ For PUT omit clientId and kind, include version and supply the complete replacem
 
 ### Deployment
 
-Use `NODE_ENV=production` to bind to loopback and require MongoDB TLS. Terminate HTTPS at a trusted local reverse proxy that overwrites X-Forwarded-Proto and X-Forwarded-For. Keep the API port private. Development permits HTTP on loopback and exposes only the health check over plain LAN HTTP. Use HTTPS for phone authentication.
+Use `NODE_ENV=production` to bind to loopback and require MongoDB TLS. Terminate HTTPS at a trusted local reverse proxy that overwrites X-Forwarded-Proto and X-Forwarded-For. Keep the API port private. Development permits HTTP on loopback and exposes only the health check over plain LAN HTTP. Use USB forwarding locally or HTTPS for remote access.
 
 Login and registration share process-local IP and email rate limits. Configure shared throttling at the gateway before scaling to multiple instances. Email is an unverified login identifier. Account recovery, email verification, mobile synchronization and review generation are outside this API setup.
 
-## Connect Expo Go to the API
+## LAN health check only
 
 From `mobile/`, copy the example once and find the Wi-Fi interface's IPv4 address.
 

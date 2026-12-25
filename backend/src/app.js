@@ -1,3 +1,4 @@
+import { readingRoutes } from './reading.js';
 import express from 'express';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
@@ -8,8 +9,9 @@ import { Book, Item, Reader, kinds } from './models.js';
 const id = z.string().regex(/^[a-f\d]{24}$/i);
 const text = max => z.string().trim().min(1).max(max);
 const language = text(35).regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i);
-const bookInput = z.strictObject({ title: text(300), author: text(200).optional() });
+const bookInput = z.strictObject({ organization: z.enum(['date', 'chapter']).optional(), title: text(300), author: text(200).optional() });
 const content = z.strictObject({
+  chapter: text(120).optional(), passage: text(20000).optional(),
   original: text(12000), language, page: text(40).optional(), word: text(150).optional(),
   approved: z.strictObject({
     language, explanation: text(4000).optional(), example: text(1000).optional(),
@@ -50,6 +52,7 @@ export function createApp({ production = false } = {}) {
   });
   app.use('/auth', authRoutes());
   app.use(authenticate);
+  app.use('/reading', readingRoutes());
 
   app.get('/me', async (req, res) => {
     res.json(await Reader.findById(req.owner).select('email language currentBook'));
@@ -57,7 +60,7 @@ export function createApp({ production = false } = {}) {
 
   app.patch('/me', async (req, res) => {
     const patch = z.strictObject({
-      language: z.enum(['en', 'hi']).optional(), currentBook: id.nullable().optional(),
+      language: z.enum(['en', 'hi', 'mr']).optional(), currentBook: id.nullable().optional(),
     }).parse(req.body);
     const reader = await mongoose.connection.transaction(async session => {
       if (patch.currentBook && !await touchBook(req.owner, patch.currentBook, session)) return null;
