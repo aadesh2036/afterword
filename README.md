@@ -21,25 +21,31 @@ afterword. helps readers understand difficult passages, reflect in their own wor
 <table>
   <tr>
     <td align="center" width="33%"><img src="docs/preview/welcome.png" alt="Welcome screen with Pip the reading owl and a motivational quote" width="250" /><br/><strong>Meet Pip</strong></td>
-    <td align="center" width="33%"><img src="docs/preview/home.png" alt="Home screen with current book and Understand, Reflect and Recall actions" width="250" /><br/><strong>Your reading journal</strong></td>
-    <td align="center" width="33%"><img src="docs/preview/passage.png" alt="Passage capture with camera, gallery and language selection" width="250" /><br/><strong>Scan a passage</strong></td>
+    <td align="center" width="33%"><img src="docs/preview/home.png" alt="Home screen with customized book cover, latest note preview, and main reading actions" width="250" /><br/><strong>Your reading journal</strong></td>
+    <td align="center" width="33%"><img src="docs/preview/covers.png" alt="Book cover editor sheet with color palettes, geometric styles, and custom photo option" width="250" /><br/><strong>Custom book covers</strong></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/preview/live.png" alt="Live voice discussion with transcription and volume waveform" width="250" /><br/><strong>Talk it through</strong></td>
-    <td align="center"><img src="docs/preview/reflection.png" alt="Editable AI-drafted reflection with save button" width="250" /><br/><strong>Make it yours</strong></td>
-    <td align="center"><img src="docs/preview/recall.png" alt="Recall practice showing a previously saved reflection" width="250" /><br/><strong>Remember what matters</strong></td>
+    <td align="center"><img src="docs/preview/passage.png" alt="Passage capture with cropped page thumbnails, word count, and quick clear action" width="250" /><br/><strong>Scan &amp; crop pages</strong></td>
+    <td align="center"><img src="docs/preview/crop.png" alt="In-app image cropper with corner handles, rule-of-thirds grid, aspect presets, and rotate" width="250" /><br/><strong>Precision page crop</strong></td>
+    <td align="center"><img src="docs/preview/live.png" alt="Live voice discussion with status pill, reactive 25-bar waveform, captions, and quick mute" width="250" /><br/><strong>Talk it through</strong></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/preview/mixer.png" alt="Voice and sound mixer sheet with companion volume slider, pace control, mic check, and caption toggles" width="250" /><br/><strong>Voice &amp; sound mixer</strong></td>
+    <td align="center"><img src="docs/preview/reflection.png" alt="Editable AI-drafted reflection with character progress bar and save button" width="250" /><br/><strong>Make it yours</strong></td>
+    <td align="center"><img src="docs/preview/recall.png" alt="Recall 3D flip card showing a revealed reflection with progress bar" width="250" /><br/><strong>Remember what matters</strong></td>
   </tr>
 </table>
 
-*Screens captured from the current app UI in a simulated mobile preview using illustrative reading data and mock AI responses.*
+*Screens rendered from the updated app UI using illustrative reading data and mock AI responses.*
 
 ## Features
 
-- **Book journals** — organize your reading by chapter or date and return to your current book.
-- **Read & understand** — scan up to five pages or paste a passage, then share your interpretation with a contextual AI companion.
-- **Live conversation** — real-time captions, voice replies, reactive waveforms and adjustable speech speed. The AI closes when your understanding seems clear.
-- **Reflect** — turn your voice or written thoughts into an editable, personal journal entry.
-- **Recall** — revisit saved reflections using reveal-based review.
+- **Book journals & custom covers** — organize reading by chapter or date, search your library and entries, and personalize any book cover with 8 palettes, 6 geometric styles, or a cropped photo.
+- **Read & understand** — scan up to five pages or paste a passage, crop and rotate photos in-app before extracting text, and discuss interpretations with a contextual AI companion.
+- **Live conversation & sound mixer** — real-time captions, reactive 25-bar waveforms, one-tap mute, a volume/pace/mic-check mixer sheet, and auto-speak toggle. The AI closes naturally when understanding seems clear.
+- **Reflect** — turn your voice or written thoughts into an editable, personal journal entry with live length progress and radiating record feedback.
+- **Recall** — revisit saved reflections with 3D flip-card review, progress tracking, and quick access to the latest note from Home.
+- **Component-based motion** — Reanimated 4 interactions including tactile spring presses, sliding navigation pills, 3D book-cover settle, staggered shelf reveals, typing dots, and interactive Pip mascot wiggle (respecting reduced motion).
 
 ## AI stack
 
@@ -124,7 +130,8 @@ Send JSON. All private routes require `Authorization: Bearer <token>`. The mobil
 | POST /auth/logout or /auth/logout-all | Revoke the current session or all sessions belonging to this reader. |
 | GET or PATCH /me | Read profile or set a supported reading language and currentBook (owned book ID or null). |
 | WS /reading/live/:language | One authenticated utterance per connection. Wait for ready, stream 16 kHz mono signed 16-bit PCM, then receive partial and final captions. |
-| POST or GET /books | Create by title and optional author, or list owned books. Creation selects the book. |
+| POST or GET /books | Create by title, optional author and optional cover (`color`, `pattern`, `image`), or list owned books. Creation selects the book. |
+| PATCH /books/:book | Edit an owned book's title, author, organization, or cover (`color`, `pattern`, `image` or `null` to clear). |
 | DELETE /books/:book | Atomically delete the owned book, its items and its active selection. |
 | POST or GET /books/:book/items | Create or list items. Reuse a client-generated UUID per logical save. The first save wins. |
 | GET, PUT or DELETE /books/:book/items/:item | Read, replace content or delete. Send the current `__v` as `version` on PUT. Stale writes return 409. Editing clears generated prompts and review progress. |
