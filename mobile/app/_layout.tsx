@@ -6,6 +6,9 @@ import { theme } from '../constants/theme';
 
 export default function Layout() {
   const [loaded, error] = useFonts({
+    [theme.fonts.display]: require('../assets/fonts/Lora_500Medium.ttf'),
+    [theme.fonts.italic]: require('../assets/fonts/Lora_500Medium_Italic.ttf'),
+    [theme.fonts.prose]: require('../assets/fonts/Lora_400Regular.ttf'),
     [theme.fonts.heading]: require('../assets/fonts/Nunito_700Bold.ttf'),
     [theme.fonts.body]: require('../assets/fonts/Nunito_400Regular.ttf'),
   });

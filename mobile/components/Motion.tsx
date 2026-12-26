@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Pressable,
+  StyleSheet,
   View,
   type AccessibilityRole,
   type AccessibilityState,
@@ -71,8 +72,11 @@ export function TactilePress({
     ],
   }));
 
+  // Let the outer touch target occupy its share of a row of controls.
+  const flex = StyleSheet.flatten(style)?.flex;
   return (
     <Pressable
+      style={flex !== undefined ? { flex } : undefined}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={accessibilityState ?? { disabled: !!disabled }}

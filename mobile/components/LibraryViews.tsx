@@ -9,7 +9,7 @@ import {
   ChevronRight,
   List,
   LogOut,
-  Mic,
+  PenLine,
   NotebookText,
   Palette,
   Search,
@@ -57,11 +57,7 @@ export function LibraryShelf({
             {books.length} {books.length === 1 ? 'book' : 'books'}
           </Text>
         </View>
-        <TactilePress
-          accessibilityLabel="Add a book"
-          onPress={add}
-          style={styles.add}
-        >
+        <TactilePress accessibilityLabel="Add a book" onPress={add} style={styles.add}>
           <BookPlus color={c.paper} size={22} />
           <Text style={[ui.label, { color: c.paper, fontSize: 14 }]}>Add</Text>
         </TactilePress>
@@ -79,7 +75,7 @@ export function LibraryShelf({
         <View style={{ flex: 1, gap: 1 }}>
           <Text style={[ui.label, { color: c.paper, fontSize: 16 }]}>Discover your next read</Text>
           <Text style={[ui.small, { color: c.mist, fontSize: 13 }]}>
-            Suggestions from your journals &amp; web search
+            Based on the books and ideas you save
           </Text>
         </View>
         <ChevronRight color={c.sage} size={20} />
@@ -188,7 +184,7 @@ export function CreateBook({
     <>
       <SectionRise style={styles.intro}>
         <Heading>Start a book journal</Heading>
-        <Copy>Give your next read a cover and a place to grow.</Copy>
+        <Copy>All you need is a title. You can change the cover anytime.</Copy>
       </SectionRise>
 
       {/* Live interactive cover preview */}
@@ -203,13 +199,13 @@ export function CreateBook({
             title={title || 'Your next book'}
             author={author}
             cover={cover}
-            width={78}
+            width={74}
             animate
           />
           <View style={{ flex: 1, gap: 6 }}>
             <Text style={ui.label}>Book cover</Text>
             <Text style={[ui.small, { fontSize: 13, lineHeight: 18 }]}>
-              Pick a color & style, or snap the real cover photo.
+              Choose a design or take a photo.
             </Text>
             <View style={styles.coverPill}>
               <Palette size={15} color={c.forest} />
@@ -223,7 +219,7 @@ export function CreateBook({
         <View style={{ gap: 8 }}>
           <Text style={ui.label}>Book title</Text>
           <Field
-            placeholder="e.g. The name of your book"
+            placeholder="Title of your book"
             value={title}
             maxLength={300}
             onChangeText={setTitle}
@@ -252,7 +248,10 @@ export function CreateBook({
                 accessibilityState={{ checked: active }}
                 onPress={() => setChapters(chapter)}
                 scaleTo={0.96}
-                style={[styles.option, active && { borderColor: c.forest, backgroundColor: c.mist }]}
+                style={[
+                  styles.option,
+                  active && { borderColor: c.forest, backgroundColor: c.mist },
+                ]}
               >
                 <View style={[ui.row, { justifyContent: 'space-between' }]}>
                   <Icon color={c.forest} size={22} />
@@ -350,8 +349,12 @@ export function JournalEntries({
           </BookInfo>
         </View>
       </View>
-      <Button title="New reflection" icon={<Mic color={c.paper} size={21} />} onPress={reflect} />
-      {entries.length >= 4 && (
+      <Button
+        title="New reflection"
+        icon={<PenLine color={c.paper} size={21} />}
+        onPress={reflect}
+      />
+      {entries.length >= 3 && (
         <View style={styles.searchWrap}>
           <Field
             value={query}
@@ -398,14 +401,17 @@ export function JournalEntries({
           </View>
           {group.map((entry, idx) => (
             <ShelfSlide key={entry._id} index={groupIndex + idx}>
-              <TactilePress
-                onPress={() => open(entry)}
-                scaleTo={0.985}
-                style={styles.entryCard}
-              >
+              <TactilePress onPress={() => open(entry)} scaleTo={0.985} style={styles.entryCard}>
                 <View style={{ flex: 1, gap: 8 }}>
-                  <Text style={[ui.small, { color: c.forest, fontSize: 12 }]}>REFLECTION</Text>
-                  <Text style={ui.body} numberOfLines={4}>
+                  <Text style={ui.eyebrow}>
+                    {new Date(entry.createdAt).toLocaleString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </Text>
+                  <Text style={ui.prose} numberOfLines={4}>
                     {entry.approved?.note || entry.original}
                   </Text>
                 </View>
@@ -468,31 +474,33 @@ export function EntryDetails({
         <Text style={ui.label}>Back to {tab}</Text>
       </TactilePress>
       <SectionRise style={{ gap: 6 }}>
-        <Text style={ui.small}>REFLECTION</Text>
+        <Text style={ui.eyebrow}>Reflection</Text>
         <Heading>{entry.chapter || book.title}</Heading>
         <Text style={ui.small}>{new Date(entry.createdAt).toLocaleString()}</Text>
       </SectionRise>
       {!!entry.approved?.note && (
         <SectionRise delay={50}>
           <View style={[ui.panel, { backgroundColor: c.mist }]}>
-            <Text style={ui.label}>Short note</Text>
-            <Text selectable style={ui.body}>
+            <Text style={ui.label}>My reflection</Text>
+            <Text selectable style={ui.prose}>
               {entry.approved.note}
             </Text>
           </View>
         </SectionRise>
       )}
-      <SectionRise delay={95}>
-        <View style={ui.panel}>
-          <View style={ui.row}>
-            <NotebookText color={c.forest} size={20} />
-            <Text style={ui.label}>My words</Text>
+      {entry.original !== entry.approved?.note && (
+        <SectionRise delay={95}>
+          <View style={ui.panel}>
+            <View style={ui.row}>
+              <NotebookText color={c.forest} size={20} />
+              <Text style={ui.label}>My words</Text>
+            </View>
+            <Text selectable style={ui.prose}>
+              {entry.original}
+            </Text>
           </View>
-          <Text selectable style={ui.body}>
-            {entry.original}
-          </Text>
-        </View>
-      </SectionRise>
+        </SectionRise>
+      )}
       {!!entry.passage && (
         <SectionRise delay={135}>
           <View style={ui.panel}>
@@ -501,7 +509,7 @@ export function EntryDetails({
               <Text style={ui.label}>Passage</Text>
             </View>
             <View style={{ borderLeftWidth: 2, borderLeftColor: c.sage, paddingLeft: 12 }}>
-              <Text selectable style={ui.body}>
+              <Text selectable style={ui.prose}>
                 {entry.passage}
               </Text>
             </View>
@@ -576,7 +584,7 @@ const styles = StyleSheet.create({
     gap: 16,
     padding: 14,
     borderRadius: 20,
-    backgroundColor: c.paper,
+    backgroundColor: '#FFF0D9',
     borderWidth: 1,
     borderColor: '#E2DED0',
   },

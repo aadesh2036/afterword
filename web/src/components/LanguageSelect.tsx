@@ -1,4 +1,4 @@
-import { Languages, Volume2 } from 'lucide-react';
+import { ChevronDown, Languages, Volume2 } from 'lucide-react';
 import { hasVoice, languages, type Language } from '../lib/languages';
 
 export function LanguageSelect({
@@ -7,17 +7,22 @@ export function LanguageSelect({
   showVoiceHint = false,
   disabled = false,
   className = '',
+  label = 'Language',
 }: {
   value: Language;
   onChange: (lang: Language) => void;
   showVoiceHint?: boolean;
   disabled?: boolean;
   className?: string;
+  label?: string;
 }) {
   return (
-    <label className={`relative flex items-center gap-2 rounded-2xl bg-ivory px-3.5 py-3 text-sm font-bold text-ink ${disabled ? 'opacity-60' : ''} ${className}`}>
+    <label
+      className={`relative flex items-center gap-2 rounded-2xl bg-ivory px-3.5 py-3 text-sm font-bold text-ink ${disabled ? 'opacity-60' : ''} ${className}`}
+    >
       <Languages className="h-4 w-4 shrink-0 text-forest" />
       <select
+        aria-label={label}
         disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value as Language)}
@@ -27,13 +32,12 @@ export function LanguageSelect({
           <option key={code} value={code}>
             {languages[code][0]}
             {code !== 'en' ? ` · ${languages[code][1]}` : ''}
-            {showVoiceHint && hasVoice(code) ? ' 🔊' : ''}
+            {showVoiceHint && hasVoice(code) ? ' · Voice' : ''}
           </option>
         ))}
       </select>
-      {showVoiceHint && hasVoice(value) && (
-        <Volume2 className="h-4 w-4 shrink-0 text-muted" />
-      )}
+      {showVoiceHint && hasVoice(value) && <Volume2 className="h-4 w-4 shrink-0 text-muted" />}
+      <ChevronDown className="h-4 w-4 shrink-0 text-forest pointer-events-none" />
     </label>
   );
 }

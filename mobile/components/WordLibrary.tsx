@@ -44,6 +44,8 @@ export function WordLibrary({
   onClose: () => void;
   onWordsChange: (next: WordEntry[]) => void;
 }) {
+  // Keep this round stable when a rating moves a word to mastered.
+  const [deck, setDeck] = useState<WordEntry[]>([]);
   const [mode, setMode] = useState<'list' | 'flashcards'>('list');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'learning' | 'mastered'>('all');
@@ -66,7 +68,6 @@ export function WordLibrary({
       .includes(trimmed);
   });
 
-  const deck = words.filter((w) => w.stage < 3).length ? words.filter((w) => w.stage < 3) : words;
   const activeCard = deck[deckIndex];
 
   async function deleteWord(item: WordEntry) {
@@ -115,6 +116,8 @@ export function WordLibrary({
   }
 
   function startDeck() {
+    const learning = words.filter((w) => w.stage < 3);
+    setDeck(learning.length ? learning : words);
     setDeckIndex(0);
     setFlipped(false);
     setSessionDone(false);
@@ -181,7 +184,7 @@ export function WordLibrary({
               </View>
               <Text style={styles.emptyTitle}>Your vocabulary shelf is empty</Text>
               <Text style={[ui.body, { textAlign: 'center', fontSize: 15.5 }]}>
-                Tap the floating word bubble anywhere in the app to look up meanings and save difficult words for flashcards.
+                Use the book icon beside your profile to look up and save a word.
               </Text>
             </SectionRise>
           ) : mode === 'list' ? (
@@ -451,7 +454,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontFamily: theme.fonts.heading, fontSize: 23, color: c.ink, lineHeight: 28 },
+  headerTitle: { fontFamily: theme.fonts.display, fontSize: 23, color: c.ink, lineHeight: 28 },
   segmentTrack: {
     flexDirection: 'row',
     backgroundColor: c.cream,
@@ -495,7 +498,7 @@ const styles = StyleSheet.create({
     padding: 15,
     gap: 8,
   },
-  wordTitle: { fontFamily: theme.fonts.heading, fontSize: 19, color: c.ink },
+  wordTitle: { fontFamily: theme.fonts.display, fontSize: 19, color: c.ink },
   posPill: {
     backgroundColor: c.cream,
     paddingHorizontal: 8,
@@ -550,7 +553,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  emptyTitle: { fontFamily: theme.fonts.heading, fontSize: 21, color: c.ink, textAlign: 'center' },
+  emptyTitle: { fontFamily: theme.fonts.display, fontSize: 21, color: c.ink, textAlign: 'center' },
   cardFront: {
     minHeight: 270,
     backgroundColor: c.mist,
@@ -568,7 +571,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 14,
   },
-  flashWord: { fontFamily: theme.fonts.heading, fontSize: 34, color: c.ink, textAlign: 'center' },
+  flashWord: { fontFamily: theme.fonts.display, fontSize: 34, color: c.ink, textAlign: 'center' },
   tapHint: { fontFamily: theme.fonts.body, fontSize: 13.5, color: c.secondary },
   backLabel: { fontFamily: theme.fonts.heading, fontSize: 12, letterSpacing: 0.7, color: c.forest },
   flashMeaning: { fontFamily: theme.fonts.heading, fontSize: 22, lineHeight: 30, color: c.ink },

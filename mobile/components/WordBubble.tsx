@@ -23,12 +23,7 @@ import {
 } from 'lucide-react-native';
 import { languages } from '../constants/languages';
 import { theme } from '../constants/theme';
-import {
-  request,
-  type Language,
-  type WordEntry,
-  type WordLookupResult,
-} from '../services/journal';
+import { request, type Language, type WordEntry, type WordLookupResult } from '../services/journal';
 import { LanguagePicker } from './LanguagePicker';
 import { Field, palette as c, ui } from './JournalUI';
 import { TactilePress } from './Motion';
@@ -44,7 +39,6 @@ export function WordBubble({
   words,
   onWordSaved,
   onOpenLibrary,
-  bottomOffset = 78,
 }: {
   token: string;
   defaultLanguage: Language;
@@ -52,7 +46,6 @@ export function WordBubble({
   words: WordEntry[];
   onWordSaved: (entry: WordEntry) => void;
   onOpenLibrary: () => void;
-  bottomOffset?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -70,9 +63,7 @@ export function WordBubble({
 
     // 1. Instant local match in already-loaded library (0ms, 0 network, 0 credits).
     const key = normalizeWordLocal(trimmed);
-    const localHit = words.find(
-      (w) => w.normalizedWord === key && w.targetLanguage === targetLang,
-    );
+    const localHit = words.find((w) => w.normalizedWord === key && w.targetLanguage === targetLang);
     if (localHit) {
       setResult({
         word: localHit.word,
@@ -131,29 +122,27 @@ export function WordBubble({
     }
   }
 
-  const isSaved = !!result?.savedId || (!!result && words.some((w) => w.normalizedWord === result.normalizedWord && w.targetLanguage === result.targetLanguage));
+  const isSaved =
+    !!result?.savedId ||
+    (!!result &&
+      words.some(
+        (w) =>
+          w.normalizedWord === result.normalizedWord && w.targetLanguage === result.targetLanguage,
+      ));
 
   return (
     <>
-      {/* Small floating difficult-word bubble */}
-      <View pointerEvents="box-none" style={[styles.fabWrap, { bottom: bottomOffset }]}>
-        <TactilePress
-          accessibilityLabel={`Open difficult word lookup. ${words.length} saved words`}
-          onPress={() => {
-            setTargetLang(defaultLanguage);
-            setOpen(true);
-          }}
-          scaleTo={0.92}
-          style={styles.fab}
-        >
-          <BookA color={c.paper} size={23} strokeWidth={2} />
-          {words.length > 0 && (
-            <View style={styles.fabBadge}>
-              <Text style={styles.fabBadgeText}>{words.length > 99 ? '99' : words.length}</Text>
-            </View>
-          )}
-        </TactilePress>
-      </View>
+      <TactilePress
+        accessibilityLabel={`Open difficult word lookup. ${words.length} saved words`}
+        onPress={() => {
+          if (!result) setTargetLang(defaultLanguage);
+          setOpen(true);
+        }}
+        scaleTo={0.92}
+        style={styles.lookup}
+      >
+        <BookA color={c.forest} size={21} strokeWidth={2} />
+      </TactilePress>
 
       {/* Expandable bubble lookup sheet */}
       {open && (
@@ -191,7 +180,7 @@ export function WordBubble({
                     Word meaning
                   </Text>
                   <Text style={[ui.small, { fontSize: 12.5 }]}>
-                    Any word, any language — cached to save credits.
+                    Choose the language for your definition.
                   </Text>
                 </View>
                 <TactilePress
@@ -213,7 +202,10 @@ export function WordBubble({
                   <View style={{ flex: 1 }}>
                     <Field
                       value={query}
-                      onChangeText={setQuery}
+                      onChangeText={(text) => {
+                        setQuery(text);
+                        setResult(undefined);
+                      }}
                       placeholder="Type a difficult word…"
                       returnKeyType="search"
                       autoCorrect={false}
@@ -261,7 +253,12 @@ export function WordBubble({
                     entering={FadeInDown.duration(220).reduceMotion(ReduceMotion.System)}
                     style={styles.resultCard}
                   >
-                    <View style={[ui.row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }]}>
+                    <View
+                      style={[
+                        ui.row,
+                        { justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 },
+                      ]}
+                    >
                       <View style={[ui.row, { gap: 6, flexWrap: 'wrap', flexShrink: 1 }]}>
                         <Text style={styles.resultWord}>{result.word}</Text>
                         {!!result.partOfSpeech && (
@@ -270,20 +267,19 @@ export function WordBubble({
                           </View>
                         )}
                       </View>
-                      <View style={[styles.badge, result.cached ? styles.badgeCached : styles.badgeFresh]}>
+                      <View
+                        style={[
+                          styles.badge,
+                          result.cached ? styles.badgeCached : styles.badgeFresh,
+                        ]}
+                      >
                         {result.cached ? (
                           <Zap size={12} color={c.forest} />
                         ) : (
                           <Sparkles size={12} color="#7E392A" />
                         )}
                         <Text style={[styles.badgeText, !result.cached && { color: '#7E392A' }]}>
-                          {result.cached
-                            ? 'Cached · 0 credits'
-                            : result.translationModel === 'mayura:v1'
-                              ? 'Gemma 4 · Mayura'
-                              : result.translationModel === 'sarvam-translate:v1'
-                                ? 'Gemma 4 · Translate'
-                                : 'Gemma 4'}
+                          {isSaved ? 'In your library' : 'AI definition'}
                         </Text>
                       </View>
                     </View>
@@ -301,13 +297,13 @@ export function WordBubble({
                     )}
 
                     {result.targetLanguage !== 'en' && (
-                      <Text style={styles.baseHint}>
-                        English: {result.baseMeaning}
-                      </Text>
+                      <Text style={styles.baseHint}>English: {result.baseMeaning}</Text>
                     )}
 
                     <TactilePress
-                      accessibilityLabel={isSaved ? 'Already in word library' : 'Save to word library'}
+                      accessibilityLabel={
+                        isSaved ? 'Already in word library' : 'Save to word library'
+                      }
                       disabled={isSaved || saving}
                       onPress={() => void saveToLibrary()}
                       style={[styles.saveBtn, isSaved && styles.savedBtn]}
@@ -339,7 +335,7 @@ export function WordBubble({
                 >
                   <Library color={c.forest} size={19} />
                   <View style={{ flex: 1 }}>
-                    <Text style={[ui.label, { fontSize: 15 }]}>Difficult word library</Text>
+                    <Text style={[ui.label, { fontSize: 15 }]}>Word library</Text>
                     <Text style={[ui.small, { fontSize: 12 }]}>
                       {words.length
                         ? `${words.length} saved ${words.length === 1 ? 'word' : 'words'} · Practice with flashcards`
@@ -357,40 +353,14 @@ export function WordBubble({
 }
 
 const styles = StyleSheet.create({
-  fabWrap: {
-    position: 'absolute',
-    right: 16,
-    zIndex: 25,
-  },
-  fab: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: c.forest,
+  lookup: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: c.line,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 6,
-    shadowColor: '#132F25',
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-  },
-  fabBadge: {
-    position: 'absolute',
-    top: -3,
-    right: -3,
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: '#9C4A38',
-    paddingHorizontal: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  fabBadgeText: {
-    fontFamily: theme.fonts.heading,
-    fontSize: 10.5,
-    color: c.paper,
   },
   backdrop: {
     flex: 1,
@@ -422,7 +392,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sheetTitle: { fontFamily: theme.fonts.heading, fontSize: 20, color: c.ink },
+  sheetTitle: { fontFamily: theme.fonts.display, fontSize: 20, color: c.ink },
   closeBtn: {
     width: 44,
     height: 44,

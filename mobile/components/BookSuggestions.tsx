@@ -367,7 +367,7 @@ export function BookSuggestions({
               <View style={styles.loadingCard}>
                 <TypingDots color={c.forest} />
                 <Text style={[ui.label, { fontSize: 15 }]}>
-                  Searching with Sarvam 105B…
+                  Finding books for you…
                 </Text>
                 <Text style={[ui.small, { fontSize: 13, textAlign: 'center' }]}>
                   Reading your journal themes and finding verified books that fit.
@@ -398,7 +398,7 @@ export function BookSuggestions({
                     <Sparkles size={14} color={c.forest} />
                   )}
                   <Text style={styles.sourceBadgeText}>
-                    {result.webSearchUsed ? 'Sarvam 105B · Web search' : 'Sarvam 105B'}
+                    {result.webSearchUsed ? 'AI picks with web search' : 'AI picks'}
                   </Text>
                 </View>
                 <TactilePress
@@ -502,7 +502,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { fontFamily: theme.fonts.heading, fontSize: 23, color: c.ink, lineHeight: 28 },
+  headerTitle: { fontFamily: theme.fonts.display, fontSize: 23, color: c.ink, lineHeight: 28 },
   filterToggle: {
     width: 46,
     height: 46,
@@ -618,7 +618,7 @@ const styles = StyleSheet.create({
   },
   catText: { fontFamily: theme.fonts.heading, fontSize: 11, color: c.ink },
   metaText: { fontFamily: theme.fonts.body, fontSize: 11.5, color: c.secondary },
-  bookTitle: { fontFamily: theme.fonts.heading, fontSize: 18, lineHeight: 22, color: c.ink },
+  bookTitle: { fontFamily: theme.fonts.display, fontSize: 18, lineHeight: 22, color: c.ink },
   bookAuthor: { fontFamily: theme.fonts.body, fontSize: 13.5, color: c.secondary },
   bookDesc: { fontFamily: theme.fonts.body, fontSize: 13.5, lineHeight: 19, color: c.ink, marginTop: 2 },
   reasonBox: {

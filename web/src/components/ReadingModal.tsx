@@ -4,6 +4,7 @@ import {
   BookOpen,
   Check,
   Crop,
+  ChevronDown,
   ImagePlus,
   Send,
   SlidersHorizontal,
@@ -14,7 +15,6 @@ import {
 } from 'lucide-react';
 import { request, streamDiscussion, type Book, type Entry, type Turn } from '../lib/api';
 import { hasVoice, type Language } from '../lib/languages';
-import { BookCover } from './BookCover';
 import { ImageCropModal } from './ImageCropModal';
 import { LanguageSelect } from './LanguageSelect';
 
@@ -38,6 +38,9 @@ export function ReadingModal({
   onSaved: (entry: Entry, language: Language) => void;
 }) {
   const [step, setStep] = useState<'pages' | 'discuss' | 'review'>(guided ? 'pages' : 'discuss');
+  const [expanded, setExpanded] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const [sourceLang, setSourceLang] = useState<Language>(language);
   const [lang, setLang] = useState<Language>(language);
   const [pages, setPages] = useState<PageItem[]>([]);
@@ -64,6 +67,8 @@ export function ReadingModal({
   const fileRef = useRef<HTMLInputElement>(null);
   const threadEndRef = useRef<HTMLDivElement>(null);
 
+  const steps = guided ? ['Passage', 'Discuss', 'Review'] : ['Reflect', 'Review'];
+  const activeStep = step === 'review' ? steps.length - 1 : guided && step === 'discuss' ? 1 : 0;
   const original = [...turns.map((t) => t.reader), thought.trim()].filter(Boolean).join('\n');
 
   useEffect(() => {
@@ -74,8 +79,31 @@ export function ReadingModal({
   }, [volume, muted]);
 
   useEffect(() => {
-    threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [turns, pending, reply]);
+    if (!expanded) threadEndRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [turns, pending, reply, expanded]);
+
+  useEffect(() => {
+    const el = dialog.current;
+    el?.showModal();
+    return () => el?.close();
+  }, []);
+
+  useEffect(() => {
+    body.current?.scrollTo(0, 0);
+  }, [step, error]);
+
+  function back() {
+    if (cropping) return setCropping(null);
+    if (busy) return;
+    setError('');
+    audioRef.current?.pause();
+    setPlaying(false);
+    if (step === 'review') return setStep('discuss');
+    if (guided && step === 'discuss' && !turns.length) return setStep('pages');
+    if ((original || passage || pages.length) && !window.confirm('Discard this unsaved entry?'))
+      return;
+    onClose();
+  }
 
   useEffect(() => {
     return () => {
@@ -123,6 +151,8 @@ export function ReadingModal({
     const msg = thought.trim();
     if (!msg || busy) return;
     setError('');
+    if (original.length > 12000) return;
+    setExpanded(false);
     setPending(msg);
     setThought('');
     setReply('');
@@ -222,20 +252,29 @@ export function ReadingModal({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/55 md:p-6">
+    <dialog
+      ref={dialog}
+      className="reader-dialog"
+      aria-labelledby="reading-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        back();
+      }}
+    >
       <div className="w-full h-full md:h-[90vh] md:max-w-3xl bg-paper md:rounded-[28px] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 bg-paper border-b border-cream">
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close"
+            onClick={back}
+            disabled={!!busy}
+            aria-label="Back"
             className="h-11 w-11 rounded-2xl bg-mist flex items-center justify-center text-ink"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="flex-1 min-w-0">
-            <h2 className="text-xl font-bold text-ink truncate">
+            <h2 id="reading-title" className="text-xl text-ink truncate">
               {step === 'review' ? 'Make it yours' : guided ? 'Read & understand' : 'Reflect'}
             </h2>
             <p className="text-xs text-muted truncate">{book.title}</p>
@@ -276,7 +315,11 @@ export function ReadingModal({
                 onClick={() => setMuted(!muted)}
                 className="h-8 w-8 rounded-lg bg-ivory flex items-center justify-center text-forest"
               >
-                {muted ? <VolumeX className="h-4 w-4 text-clay-deep" /> : <Volume2 className="h-4 w-4" />}
+                {muted ? (
+                  <VolumeX className="h-4 w-4 text-clay-deep" />
+                ) : (
+                  <Volume2 className="h-4 w-4" />
+                )}
               </button>
               <input
                 type="range"
@@ -291,7 +334,9 @@ export function ReadingModal({
                 }}
                 className="flex-1 accent-[#193C2F]"
               />
-              <span className="text-xs font-bold text-forest w-9">{muted ? 'Mute' : `${Math.round(volume * 100)}%`}</span>
+              <span className="text-xs font-bold text-forest w-9">
+                {muted ? 'Mute' : `${Math.round(volume * 100)}%`}
+              </span>
             </div>
             <div className="flex rounded-xl bg-ivory p-1 gap-1">
               {([1, 1.1, 1.25] as const).map((p) => (
@@ -310,8 +355,19 @@ export function ReadingModal({
           </div>
         )}
 
+        <ol className="reading-steps">
+          {steps.map((name, index) => (
+            <li
+              key={name}
+              aria-current={index === activeStep ? 'step' : undefined}
+              className={index <= activeStep ? 'reached' : ''}
+            >
+              {name}
+            </li>
+          ))}
+        </ol>
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
+        <div ref={body} className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
           {error && (
             <div role="alert" className="rounded-2xl bg-[#F6E2DD] px-4 py-3 text-sm text-clay-deep">
               {error}
@@ -327,17 +383,10 @@ export function ReadingModal({
 
           {step === 'pages' && (
             <div className="space-y-4">
-              <div className="flex items-center gap-3 rounded-2xl bg-ivory p-3.5">
-                <BookCover title={book.title} author={book.author} cover={book.cover} width={44} compact />
-                <div>
-                  <p className="font-bold text-ink">{book.title}</p>
-                  <p className="text-xs text-muted">Upload up to 5 pages or paste your passage below.</p>
-                </div>
-              </div>
-
+              <h3 className="text-2xl">What are you reading?</h3>
               <div className="space-y-1.5">
-                <label className="text-sm font-bold text-ink">Page language</label>
-                <LanguageSelect value={sourceLang} onChange={setSourceLang} />
+                <span className="text-sm font-bold text-ink">Page language</span>
+                <LanguageSelect label="Page language" value={sourceLang} onChange={setSourceLang} />
               </div>
 
               <input
@@ -357,7 +406,11 @@ export function ReadingModal({
                   {pages.map((p, idx) => (
                     <div key={p.id} className="rounded-2xl bg-ivory p-1.5 flex flex-col gap-1">
                       <div className="relative w-24 h-28 rounded-xl overflow-hidden bg-cream">
-                        <img src={p.previewUrl} alt={`Page ${idx + 1}`} className="w-full h-full object-cover" />
+                        <img
+                          src={p.previewUrl}
+                          alt={`Page ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
                         {p.cropped && (
                           <span className="absolute bottom-1 left-1 rounded bg-forest/90 px-1.5 py-0.5 text-[10px] font-bold text-ivory">
                             Cropped
@@ -376,7 +429,9 @@ export function ReadingModal({
                         <span className="text-xs text-muted">{idx + 1}</span>
                         <button
                           type="button"
-                          onClick={() => setPages((prev) => prev.filter((item) => item.id !== p.id))}
+                          onClick={() =>
+                            setPages((prev) => prev.filter((item) => item.id !== p.id))
+                          }
                           className="p-1 text-clay-deep hover:bg-[#F6E2DD] rounded-lg"
                           aria-label={`Remove page ${idx + 1}`}
                         >
@@ -393,9 +448,10 @@ export function ReadingModal({
                   <button
                     type="button"
                     onClick={() => fileRef.current?.click()}
-                    className="h-12 px-5 rounded-2xl bg-mist text-forest font-bold text-sm flex items-center gap-2 hover:bg-sage/60"
+                    className="min-h-16 flex-1 px-4 rounded-2xl border border-dashed border-[#78946d] bg-mist/50 text-forest font-bold text-sm flex items-center justify-center gap-2 hover:bg-mist"
                   >
-                    <ImagePlus className="h-4 w-4" /> Add page image ({pages.length}/5)
+                    <ImagePlus className="h-4 w-4" />{' '}
+                    {pages.length ? 'Add page (' + pages.length + '/5)' : 'Upload up to 5 pages'}
                   </button>
                 )}
                 {pages.length > 0 && (
@@ -412,18 +468,25 @@ export function ReadingModal({
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-sm font-bold text-ink">Passage text</label>
+                  <label htmlFor="passage" className="text-sm font-bold text-ink">
+                    {pages.length ? 'Passage text' : 'Or paste a passage'}
+                  </label>
                   {passage.trim() && (
-                    <button type="button" onClick={() => setPassage('')} className="text-xs font-bold text-forest">
+                    <button
+                      type="button"
+                      onClick={() => setPassage('')}
+                      className="text-xs font-bold text-forest"
+                    >
                       Clear ({passage.trim().split(/\s+/).length} words)
                     </button>
                   )}
                 </div>
                 <textarea
+                  id="passage"
                   value={passage}
                   onChange={(e) => setPassage(e.target.value)}
-                  rows={6}
-                  placeholder="Paste a passage or edit extracted text…"
+                  rows={5}
+                  placeholder="Paste or type the lines you’d like to discuss…"
                   className="w-full rounded-2xl bg-ivory p-4 text-ink outline-none focus:ring-2 focus:ring-sage"
                 />
               </div>
@@ -434,16 +497,24 @@ export function ReadingModal({
             <div className="space-y-4">
               <LanguageSelect value={lang} onChange={setLang} showVoiceHint />
 
-              <div className="rounded-2xl bg-cream p-4 space-y-1.5">
-                <div className="flex items-center gap-2 text-xs font-bold text-forest">
-                  <BookOpen className="h-4 w-4" /> YOUR PASSAGE
-                </div>
-                <p className="text-sm text-ink leading-relaxed">{passage}</p>
-              </div>
+              <button
+                type="button"
+                onClick={() => setExpanded(!expanded)}
+                aria-expanded={expanded}
+                className="block w-full text-left rounded-2xl bg-cream p-4 space-y-2"
+              >
+                <span className="flex items-center gap-2 text-sm font-bold text-forest">
+                  <BookOpen size={17} /> Your passage
+                  <ChevronDown size={18} className={expanded ? 'ml-auto rotate-180' : 'ml-auto'} />
+                </span>
+                <span className={expanded ? 'prose-text block' : 'prose-text line-clamp-2'}>
+                  {passage}
+                </span>
+              </button>
 
               <div className="space-y-3">
                 <div className="max-w-[88%] rounded-[20px] rounded-tl-[5px] bg-ivory p-4">
-                  <p className="text-xs text-muted mb-1">Reading companion</p>
+                  <p className="text-xs text-muted mb-1">Pip · Reading companion</p>
                   <p className="text-ink">What does this passage mean to you?</p>
                 </div>
 
@@ -455,7 +526,7 @@ export function ReadingModal({
                     </div>
                     <div className="max-w-[88%] rounded-[20px] rounded-tl-[5px] bg-ivory p-4">
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-xs text-muted">Reading companion</span>
+                        <span className="text-xs text-muted">Pip · Reading companion</span>
                         {hasVoice(turn.language) && (
                           <button
                             type="button"
@@ -479,7 +550,7 @@ export function ReadingModal({
                       <p>{pending}</p>
                     </div>
                     <div className="max-w-[88%] rounded-[20px] rounded-tl-[5px] bg-ivory p-4">
-                      <p className="text-xs text-muted mb-1">Reading companion</p>
+                      <p className="text-xs text-muted mb-1">Pip · Reading companion</p>
                       {reply ? (
                         <p className="text-ink">{reply}</p>
                       ) : (
@@ -504,10 +575,11 @@ export function ReadingModal({
           {step === 'discuss' && !guided && (
             <div className="space-y-4">
               <LanguageSelect value={lang} onChange={setLang} />
-              <div className="rounded-2xl bg-mist p-5">
-                <h3 className="text-xl font-bold text-ink">What stayed with you from this reading?</h3>
+              <div className="py-1">
+                <h3 className="text-xl font-bold text-ink">What stayed with you?</h3>
               </div>
               <textarea
+                aria-label="My thoughts"
                 value={thought}
                 onChange={(e) => setThought(e.target.value)}
                 rows={7}
@@ -519,7 +591,12 @@ export function ReadingModal({
 
           {step === 'review' && (
             <div className="space-y-4">
-              <h3 className="text-2xl font-bold text-ink">Keep what matters</h3>
+              <div>
+                <h3 className="text-2xl">Keep what matters</h3>
+                <p className="mt-1 text-muted text-sm">
+                  Edit your reflection before saving. Your original words will stay with it.
+                </p>
+              </div>
               {book.organization === 'chapter' && (
                 <div className="space-y-1.5">
                   <label className="text-sm font-bold text-ink">Chapter</label>
@@ -548,6 +625,7 @@ export function ReadingModal({
                 </div>
               )}
               <textarea
+                aria-label="My reflection"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 rows={6}
@@ -560,13 +638,16 @@ export function ReadingModal({
                     style={{ width: `${Math.min(100, (note.length / 800) * 100)}%` }}
                   />
                 </div>
-                <p className={`text-right text-xs ${note.length > 800 ? 'text-clay-deep font-bold' : 'text-muted'}`}>
+                <p
+                  className={`text-right text-xs ${note.length > 800 ? 'text-clay-deep font-bold' : 'text-muted'}`}
+                >
+                  {note.length > 800 && 'Shorten your reflection to save it. '}
                   {note.length} / 800
                 </p>
               </div>
               <div className="rounded-2xl bg-cream p-4 space-y-1">
                 <span className="text-xs font-bold text-forest">MY ORIGINAL WORDS</span>
-                <p className="text-sm text-ink whitespace-pre-wrap">{original}</p>
+                <p className="prose-text">{original}</p>
               </div>
             </div>
           )}
@@ -574,6 +655,16 @@ export function ReadingModal({
 
         {/* Footer composer / actions */}
         <div className="px-5 py-4 bg-paper border-t border-cream">
+          {step === 'pages' && passage.length > 20000 && (
+            <p role="alert" className="text-clay mb-2">
+              Shorten your passage to 20,000 characters.
+            </p>
+          )}
+          {step === 'discuss' && original.length > 12000 && (
+            <p role="alert" className="text-clay mb-2">
+              Shorten your thoughts to 12,000 characters.
+            </p>
+          )}
           {step === 'pages' && (
             <button
               type="button"
@@ -587,9 +678,19 @@ export function ReadingModal({
 
           {step === 'discuss' && guided && (
             <div className="space-y-2.5">
+              {complete && (
+                <button
+                  type="button"
+                  onClick={() => setComplete(false)}
+                  className="w-full font-bold min-h-11 hover:underline"
+                >
+                  Keep discussing
+                </button>
+              )}
               {!complete && (
                 <form onSubmit={sendTurn} className="flex gap-2">
                   <input
+                    readOnly={!!pending}
                     value={thought}
                     onChange={(e) => setThought(e.target.value)}
                     placeholder="Share your thoughts…"
@@ -597,7 +698,7 @@ export function ReadingModal({
                   />
                   <button
                     type="submit"
-                    disabled={!thought.trim() || !!busy}
+                    disabled={!thought.trim() || original.length > 12000 || !!busy}
                     className="h-12 w-12 rounded-2xl bg-forest text-ivory flex items-center justify-center disabled:opacity-45"
                     aria-label="Send message"
                   >
@@ -605,7 +706,7 @@ export function ReadingModal({
                   </button>
                 </form>
               )}
-              {original && (
+              {original && original.length <= 12000 && !busy && (
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -618,7 +719,7 @@ export function ReadingModal({
                   <button
                     type="button"
                     onClick={() => {
-                      setNote(original.slice(0, 800));
+                      setNote(original);
                       setStep('review');
                     }}
                     className="h-11 px-4 rounded-2xl bg-mist text-forest font-bold text-sm"
@@ -633,9 +734,9 @@ export function ReadingModal({
           {step === 'discuss' && !guided && (
             <button
               type="button"
-              disabled={!thought.trim() || !!busy}
+              disabled={!thought.trim() || original.length > 12000 || !!busy}
               onClick={() => {
-                setNote(thought.trim().slice(0, 800));
+                setNote(thought.trim());
                 setStep('review');
               }}
               className="w-full h-14 rounded-2xl bg-forest text-ivory font-bold disabled:opacity-45"
@@ -655,7 +756,12 @@ export function ReadingModal({
               </button>
               <button
                 type="button"
-                disabled={!!busy || !note.trim() || note.length > 800 || (book.organization === 'chapter' && !chapter.trim())}
+                disabled={
+                  !!busy ||
+                  !note.trim() ||
+                  note.length > 800 ||
+                  (book.organization === 'chapter' && !chapter.trim())
+                }
                 onClick={() => void saveEntry()}
                 className="flex-1 h-14 rounded-2xl bg-forest text-ivory font-bold flex items-center justify-center gap-2 disabled:opacity-45"
               >
@@ -674,13 +780,15 @@ export function ReadingModal({
           onApply={(blob, dataUrl) => {
             setPages((prev) =>
               prev.map((item) =>
-                item.id === cropping.id ? { ...item, blob, previewUrl: dataUrl, cropped: true } : item,
+                item.id === cropping.id
+                  ? { ...item, blob, previewUrl: dataUrl, cropped: true }
+                  : item,
               ),
             );
             setCropping(null);
           }}
         />
       )}
-    </div>
+    </dialog>
   );
 }

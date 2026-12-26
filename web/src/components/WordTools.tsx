@@ -107,25 +107,26 @@ export function WordBubble({
 
   const isSaved =
     !!result?.savedId ||
-    (!!result && words.some((w) => w.normalizedWord === result.normalizedWord && w.targetLanguage === result.targetLanguage));
+    (!!result &&
+      words.some(
+        (w) =>
+          w.normalizedWord === result.normalizedWord && w.targetLanguage === result.targetLanguage,
+      ));
 
   return (
     <>
       <button
         type="button"
         onClick={() => {
-          setTargetLang(defaultLanguage);
+          if (!result) setTargetLang(defaultLanguage);
           setOpen(true);
         }}
         aria-label={`Open difficult word lookup (${words.length} saved)`}
-        className="fixed right-5 bottom-24 md:bottom-6 z-30 h-14 w-14 rounded-full bg-forest text-ivory flex items-center justify-center shadow-lg hover:bg-forest-soft hover:scale-105 active:scale-95 transition"
+        title="Look up a word"
+        className="min-h-11 min-w-11 flex gap-2 items-center justify-center text-forest font-bold text-sm lg:px-4 rounded-full border border-line hover:bg-mist"
       >
-        <BookA className="h-6 w-6" />
-        {words.length > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-clay text-[11px] font-bold flex items-center justify-center">
-            {words.length > 99 ? '99' : words.length}
-          </span>
-        )}
+        <BookA size={20} />
+        <span className="hidden lg:inline">Look up a word</span>
       </button>
 
       {open && (
@@ -137,10 +138,11 @@ export function WordBubble({
               </span>
               <div className="flex-1">
                 <h3 className="font-bold text-lg text-ink">Word meaning</h3>
-                <p className="text-xs text-muted">Cached first to save credits</p>
+                <p className="text-xs text-muted">Choose the language for your definition.</p>
               </div>
               <button
                 type="button"
+                aria-label="Close lookup"
                 onClick={() => setOpen(false)}
                 className="h-9 w-9 rounded-full bg-mist flex items-center justify-center text-ink"
               >
@@ -150,8 +152,14 @@ export function WordBubble({
 
             <form onSubmit={search} className="flex gap-2">
               <input
+                autoFocus
+                maxLength={120}
+                aria-label="Word to look up"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setResult(undefined);
+                }}
                 placeholder="Type any word…"
                 className="flex-1 h-12 rounded-2xl bg-ivory px-4 text-ink outline-none focus:ring-2 focus:ring-sage"
               />
@@ -173,9 +181,7 @@ export function WordBubble({
               }}
             />
 
-            {busy && (
-              <p className="text-sm font-bold text-forest">Looking up with Gemma 4 &amp; Sarvam Translate…</p>
-            )}
+            {busy && <p className="text-sm font-bold text-forest">Looking up your word…</p>}
             {error && (
               <p role="alert" className="rounded-xl bg-[#F6E2DD] px-3 py-2 text-sm text-clay-deep">
                 {error}
@@ -199,19 +205,15 @@ export function WordBubble({
                     }`}
                   >
                     {result.cached ? <Zap className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />}
-                    {result.cached
-                      ? 'Cached · 0 credits'
-                      : result.translationModel === 'mayura:v1'
-                        ? 'Gemma 4 · Mayura'
-                        : result.translationModel === 'sarvam-translate:v1'
-                          ? 'Gemma 4 · Translate'
-                          : 'Gemma 4'}
+                    {isSaved ? 'In your library' : 'AI definition'}
                   </span>
                 </div>
 
                 <p className="text-lg font-bold text-ink leading-snug">{result.meaning}</p>
                 {result.example && (
-                  <p className="border-l-2 border-sage pl-3 text-sm text-muted">“{result.example}”</p>
+                  <p className="border-l-2 border-sage pl-3 text-sm text-muted">
+                    “{result.example}”
+                  </p>
                 )}
                 {result.targetLanguage !== 'en' && (
                   <p className="text-xs text-muted">English: {result.baseMeaning}</p>
@@ -225,8 +227,16 @@ export function WordBubble({
                     isSaved ? 'bg-mist text-forest' : 'bg-forest text-ivory hover:bg-forest-soft'
                   }`}
                 >
-                  {isSaved ? <BookmarkCheck className="h-4 w-4" /> : <BookmarkPlus className="h-4 w-4" />}
-                  {isSaved ? `Saved (${languages[result.targetLanguage][0]})` : saving ? 'Saving…' : 'Save to word library'}
+                  {isSaved ? (
+                    <BookmarkCheck className="h-4 w-4" />
+                  ) : (
+                    <BookmarkPlus className="h-4 w-4" />
+                  )}
+                  {isSaved
+                    ? `Saved (${languages[result.targetLanguage][0]})`
+                    : saving
+                      ? 'Saving…'
+                      : 'Save to word library'}
                 </button>
               </div>
             )}
@@ -241,8 +251,10 @@ export function WordBubble({
             >
               <Library className="h-5 w-5 text-forest" />
               <div>
-                <p className="font-bold text-sm text-ink">Difficult word library</p>
-                <p className="text-xs text-muted">{words.length} saved · Practice 3D flashcards</p>
+                <p className="font-bold text-sm text-ink">Word library</p>
+                <p className="text-xs text-muted">
+                  {words.length} saved · Practice with flashcards
+                </p>
               </div>
             </button>
           </div>
@@ -263,21 +275,35 @@ export function WordLibraryModal({
   onClose: () => void;
   onWordsChange: (next: WordEntry[]) => void;
 }) {
+  // Keep this round stable when a rating moves a word to mastered.
+  const [deck, setDeck] = useState<WordEntry[]>([]);
   const [mode, setMode] = useState<'list' | 'flashcards'>('list');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'learning' | 'mastered'>('all');
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [done, setDone] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const mastered = words.filter((w) => w.stage >= 3).length;
   const filtered = words.filter((w) => {
     if (filter === 'mastered' && w.stage < 3) return false;
     if (filter === 'learning' && w.stage >= 3) return false;
-    return `${w.word} ${w.meaning} ${w.baseMeaning}`.toLowerCase().includes(query.trim().toLowerCase());
+    return `${w.word} ${w.meaning} ${w.baseMeaning}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase());
   });
-  const deck = words.filter((w) => w.stage < 3).length ? words.filter((w) => w.stage < 3) : words;
   const card = deck[idx];
+
+  function startDeck() {
+    const learning = words.filter((w) => w.stage < 3);
+    setDeck(learning.length ? learning : words);
+    setIdx(0);
+    setFlipped(false);
+    setDone(false);
+    setMode('flashcards');
+  }
 
   async function remove(item: WordEntry) {
     if (!window.confirm(`Remove “${item.word}” from your word library?`)) return;
@@ -286,12 +312,20 @@ export function WordLibraryModal({
   }
 
   async function rate(rating: 'again' | 'got_it') {
-    if (!card) return;
-    const updated = await request<WordEntry>(`/words/${card._id}`, token, { rating }, 'PATCH');
-    onWordsChange(words.map((w) => (w._id === updated._id ? updated : w)));
-    setFlipped(false);
-    if (idx + 1 >= deck.length) setDone(true);
-    else setIdx(idx + 1);
+    if (!card || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      const updated = await request<WordEntry>(`/words/${card._id}`, token, { rating }, 'PATCH');
+      onWordsChange(words.map((w) => (w._id === updated._id ? updated : w)));
+      setFlipped(false);
+      if (idx + 1 >= deck.length) setDone(true);
+      else setIdx(idx + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save your review. Try again.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -300,6 +334,7 @@ export function WordLibraryModal({
         <div className="flex items-center gap-3 px-5 py-4 border-b border-cream">
           <button
             type="button"
+            aria-label="Close word library"
             onClick={onClose}
             className="h-11 w-11 rounded-2xl bg-mist flex items-center justify-center text-ink"
           >
@@ -307,7 +342,9 @@ export function WordLibraryModal({
           </button>
           <div>
             <h2 className="text-xl font-bold text-ink">Word library</h2>
-            <p className="text-xs text-muted">{words.length} words · {mastered} mastered</p>
+            <p className="text-xs text-muted">
+              {words.length} words · {mastered} mastered
+            </p>
           </div>
         </div>
 
@@ -324,12 +361,7 @@ export function WordLibraryModal({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setIdx(0);
-                setFlipped(false);
-                setDone(false);
-                setMode('flashcards');
-              }}
+              onClick={startDeck}
               className={`h-11 rounded-xl font-bold text-sm flex items-center justify-center gap-2 ${
                 mode === 'flashcards' ? 'bg-forest text-ivory' : 'text-ink'
               }`}
@@ -343,7 +375,9 @@ export function WordLibraryModal({
           {words.length === 0 ? (
             <div className="rounded-[24px] bg-ivory p-10 text-center space-y-2">
               <p className="font-bold text-lg text-ink">No saved words yet</p>
-              <p className="text-sm text-muted">Use the floating word bubble to look up and save difficult words.</p>
+              <p className="text-sm text-muted">
+                Use the book icon beside your profile to look up and save a word.
+              </p>
             </div>
           ) : mode === 'list' ? (
             <>
@@ -353,7 +387,7 @@ export function WordLibraryModal({
                 placeholder="Search saved words or meanings"
                 className="w-full h-11 rounded-2xl bg-ivory px-4 text-ink outline-none focus:ring-2 focus:ring-sage"
               />
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 {(['all', 'learning', 'mastered'] as const).map((f) => (
                   <button
                     key={f}
@@ -363,7 +397,11 @@ export function WordLibraryModal({
                       filter === f ? 'bg-forest text-ivory' : 'bg-mist text-ink'
                     }`}
                   >
-                    {f === 'all' ? `All (${words.length})` : f === 'learning' ? `Learning (${words.length - mastered})` : `Mastered (${mastered})`}
+                    {f === 'all'
+                      ? `All (${words.length})`
+                      : f === 'learning'
+                        ? `Learning (${words.length - mastered})`
+                        : `Mastered (${mastered})`}
                   </button>
                 ))}
               </div>
@@ -375,14 +413,18 @@ export function WordLibraryModal({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-bold text-lg text-ink">{item.word}</span>
                           {item.partOfSpeech && (
-                            <span className="rounded bg-cream px-1.5 py-0.5 text-[10px] font-bold text-muted">{item.partOfSpeech}</span>
+                            <span className="rounded bg-cream px-1.5 py-0.5 text-[10px] font-bold text-muted">
+                              {item.partOfSpeech}
+                            </span>
                           )}
                           <span className="rounded bg-mist px-1.5 py-0.5 text-[10px] font-bold text-forest">
                             {languages[item.targetLanguage]?.[0] ?? item.targetLanguage}
                           </span>
                         </div>
                         <p className="text-sm text-ink mt-1">{item.meaning}</p>
-                        {item.example && <p className="text-xs text-muted mt-1">“{item.example}”</p>}
+                        {item.example && (
+                          <p className="text-xs text-muted mt-1">“{item.example}”</p>
+                        )}
                       </div>
                       <button
                         type="button"
@@ -395,7 +437,10 @@ export function WordLibraryModal({
                     </div>
                     <div className="flex items-center gap-1.5 pt-1">
                       {[0, 1, 2].map((d) => (
-                        <span key={d} className={`h-2 w-2 rounded-full ${item.stage > d ? 'bg-forest' : 'bg-cream'}`} />
+                        <span
+                          key={d}
+                          className={`h-2 w-2 rounded-full ${item.stage > d ? 'bg-forest' : 'bg-cream'}`}
+                        />
                       ))}
                       <span className="text-[11px] text-muted ml-1">
                         {item.stage >= 3 ? 'Mastered' : `Level ${item.stage} of 3`}
@@ -411,11 +456,7 @@ export function WordLibraryModal({
               <h3 className="text-2xl font-bold text-ink">Nice review session!</h3>
               <button
                 type="button"
-                onClick={() => {
-                  setIdx(0);
-                  setFlipped(false);
-                  setDone(false);
-                }}
+                onClick={startDeck}
                 className="h-12 px-6 rounded-2xl bg-forest text-ivory font-bold"
               >
                 Review again
@@ -425,55 +466,106 @@ export function WordLibraryModal({
             <div className="max-w-md mx-auto space-y-4">
               <div className="flex justify-between text-sm text-muted font-bold">
                 <span>Flashcards</span>
-                <span>{idx + 1} of {deck.length}</span>
+                <span>
+                  {idx + 1} of {deck.length}
+                </span>
               </div>
               <div className="h-2 rounded-full bg-cream overflow-hidden">
-                <div className="h-full bg-forest transition-all" style={{ width: `${((idx + 1) / deck.length) * 100}%` }} />
+                <div
+                  className="h-full bg-forest transition-all"
+                  style={{ width: `${((idx + 1) / deck.length) * 100}%` }}
+                />
               </div>
-              <div className="flip-stage cursor-pointer" onClick={() => setFlipped(!flipped)}>
+              <button
+                type="button"
+                className="flip-stage block w-full text-left cursor-pointer"
+                onClick={() => setFlipped(!flipped)}
+              >
                 <div className={`flip-inner ${flipped ? 'is-flipped' : ''}`}>
-                  <div className="flip-face min-h-[260px] rounded-[26px] bg-mist p-7 flex flex-col items-center justify-center gap-4 text-center">
+                  <div
+                    aria-hidden={flipped}
+                    className="flip-face min-h-[260px] rounded-[26px] bg-mist p-7 flex flex-col items-center justify-center gap-4 text-center"
+                  >
                     <span className="rounded-lg bg-cream px-2.5 py-1 text-xs font-bold text-muted">
-                      {card.partOfSpeech || 'word'} → {languages[card.targetLanguage]?.[0] ?? card.targetLanguage}
+                      {card.partOfSpeech || 'word'} →{' '}
+                      {languages[card.targetLanguage]?.[0] ?? card.targetLanguage}
                     </span>
-                    <span className="text-3xl font-bold text-ink">{card.word}</span>
-                    <span className="text-xs text-muted">Click to reveal meaning</span>
+                    <span
+                      className="text-3xl font-medium text-ink"
+                      style={{ fontFamily: 'var(--serif)' }}
+                    >
+                      {card.word}
+                    </span>
                   </div>
-                  <div className="flip-face flip-back min-h-[260px] rounded-[26px] bg-ivory p-7 flex flex-col justify-center gap-3">
+                  <div
+                    aria-hidden={!flipped}
+                    className="flip-face flip-back min-h-[260px] rounded-[26px] bg-ivory p-7 flex flex-col justify-center gap-3"
+                  >
                     <span className="text-xs font-bold tracking-wider text-forest">MEANING</span>
                     <p className="text-2xl font-bold text-ink leading-snug">{card.meaning}</p>
-                    {card.example && <p className="border-l-2 border-sage pl-3 text-sm text-muted">“{card.example}”</p>}
-                    {card.targetLanguage !== 'en' && <p className="text-xs text-muted">English: {card.baseMeaning}</p>}
+                    {card.example && (
+                      <p className="border-l-2 border-sage pl-3 text-sm text-muted">
+                        “{card.example}”
+                      </p>
+                    )}
+                    {card.targetLanguage !== 'en' && (
+                      <p className="text-xs text-muted">English: {card.baseMeaning}</p>
+                    )}
                   </div>
                 </div>
-              </div>
+              </button>
+              {error && (
+                <p role="alert" className="text-clay">
+                  {error}
+                </p>
+              )}
               {flipped ? (
                 <div className="grid grid-cols-2 gap-3">
-                  <button type="button" onClick={() => void rate('again')} className="h-12 rounded-2xl bg-[#F6E2DD] text-clay-deep font-bold flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void rate('again')}
+                    className="h-12 rounded-2xl bg-[#F6E2DD] text-clay-deep font-bold flex items-center justify-center gap-2"
+                  >
                     <RotateCcw className="h-4 w-4" /> Practice again
                   </button>
-                  <button type="button" onClick={() => void rate('got_it')} className="h-12 rounded-2xl bg-forest text-ivory font-bold flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void rate('got_it')}
+                    className="h-12 rounded-2xl bg-forest text-ivory font-bold flex items-center justify-center gap-2"
+                  >
                     <Check className="h-4 w-4" /> Got it
                   </button>
                 </div>
               ) : (
-                <button type="button" onClick={() => setFlipped(true)} className="w-full h-12 rounded-2xl bg-forest text-ivory font-bold">
+                <button
+                  type="button"
+                  onClick={() => setFlipped(true)}
+                  className="w-full h-12 rounded-2xl bg-forest text-ivory font-bold"
+                >
                   Reveal meaning
                 </button>
               )}
               <div className="flex justify-between">
                 <button
                   type="button"
-                  disabled={idx === 0}
-                  onClick={() => { setIdx(idx - 1); setFlipped(false); }}
+                  disabled={saving || idx === 0}
+                  onClick={() => {
+                    setIdx(idx - 1);
+                    setFlipped(false);
+                  }}
                   className="h-10 px-4 rounded-xl bg-ivory font-bold text-sm flex items-center gap-1 disabled:opacity-40"
                 >
                   <ChevronLeft className="h-4 w-4" /> Prev
                 </button>
                 <button
                   type="button"
-                  disabled={idx + 1 >= deck.length}
-                  onClick={() => { setIdx(idx + 1); setFlipped(false); }}
+                  disabled={saving || idx + 1 >= deck.length}
+                  onClick={() => {
+                    setIdx(idx + 1);
+                    setFlipped(false);
+                  }}
                   className="h-10 px-4 rounded-xl bg-ivory font-bold text-sm flex items-center gap-1 disabled:opacity-40"
                 >
                   Skip <ChevronRight className="h-4 w-4" />

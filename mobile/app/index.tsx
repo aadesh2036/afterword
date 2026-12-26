@@ -116,6 +116,7 @@ export default function Home() {
       .then(async (token) => {
         if (token) {
           setData(await library(token));
+          setWelcome(false);
           setSignup(false);
         }
       })
@@ -129,7 +130,10 @@ export default function Home() {
 
   async function enter() {
     const credentials = { email: email.trim(), password };
-    if (signup) await request('/auth/register', '', credentials);
+    if (signup) {
+      await request('/auth/register', '', credentials);
+      setSignup(false);
+    }
     const { token } = await request<{ token: string }>('/auth/login', '', credentials);
     setPassword('');
     setSignup(false);
@@ -140,6 +144,7 @@ export default function Home() {
   async function choose(id?: string) {
     if (!data) return;
     if (!id && !title.trim()) return Alert.alert('Enter a book title');
+    if (id && id === data.book?._id) return go('Home');
     if (id) await request('/me', data.token, { currentBook: id }, 'PATCH');
     else
       await request('/books', data.token, {
@@ -161,7 +166,10 @@ export default function Home() {
     if (wasNew) showToast('Book journal created');
   }
 
-  async function saveBookEdit(target: Book, patch: { title: string; author?: string; cover: BookCover }) {
+  async function saveBookEdit(
+    target: Book,
+    patch: { title: string; author?: string; cover: BookCover },
+  ) {
     if (!data) return;
     setSavingCover(true);
     try {
@@ -234,7 +242,6 @@ export default function Home() {
     void run(enter);
   }
 
-  if (welcome) return <Welcome continueReading={() => setWelcome(false)} />;
   if (busy)
     return (
       <Page>
@@ -246,6 +253,16 @@ export default function Home() {
           </Text>
         </View>
       </Page>
+    );
+
+  if (welcome && !data)
+    return (
+      <Welcome
+        continueReading={(create) => {
+          setSignup(create);
+          setWelcome(false);
+        }}
+      />
     );
 
   if (!data)
@@ -270,20 +287,42 @@ export default function Home() {
         footer={book && !profile && !adding ? <Navigation tab={tab} go={go} /> : undefined}
       >
         <Brand>
-          <TactilePress
-            accessibilityLabel="Profile"
-            onPress={() => setProfile(!profile)}
-            style={{
-              width: 48,
-              height: 48,
-              backgroundColor: c.sage,
-              borderRadius: 24,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <UserRound color={c.forest} size={26} />
-          </TactilePress>
+          <View style={[ui.row, { gap: 8 }]}>
+            {!profile && !creating && (
+              <WordBubble
+                token={data.token}
+                defaultLanguage={data.reader.language}
+                currentBookId={book?._id}
+                words={data.words}
+                onWordSaved={(entry) => {
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          words: [entry, ...prev.words.filter((w) => w._id !== entry._id)],
+                        }
+                      : prev,
+                  );
+                  showToast(`Saved “${entry.word}”`);
+                }}
+                onOpenLibrary={() => setWordLibOpen(true)}
+              />
+            )}
+            <TactilePress
+              accessibilityLabel="Profile"
+              onPress={() => setProfile(!profile)}
+              style={{
+                width: 48,
+                height: 48,
+                backgroundColor: c.mist,
+                borderRadius: 24,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <UserRound color={c.forest} size={21} />
+            </TactilePress>
+          </View>
         </Brand>
         {profile ? (
           <Account
@@ -319,6 +358,8 @@ export default function Home() {
           <Dashboard
             book={book}
             count={data.entries.length}
+            wordCount={data.words.length}
+            openWords={() => setWordLibOpen(true)}
             latestEntry={data.entries[0]}
             go={go}
             start={setMode}
@@ -413,24 +454,6 @@ export default function Home() {
         textColor={c.paper}
         icon={<Check size={16} color={c.sage} strokeWidth={2.5} />}
       />
-      {!profile && !creating && (
-        <WordBubble
-          token={data.token}
-          defaultLanguage={data.reader.language}
-          currentBookId={book?._id}
-          words={data.words}
-          bottomOffset={82}
-          onWordSaved={(entry) => {
-            setData((prev) =>
-              prev
-                ? { ...prev, words: [entry, ...prev.words.filter((w) => w._id !== entry._id)] }
-                : prev,
-            );
-            showToast(`Saved “${entry.word}”`);
-          }}
-          onOpenLibrary={() => setWordLibOpen(true)}
-        />
-      )}
       <WordLibrary
         visible={wordLibOpen}
         token={data.token}

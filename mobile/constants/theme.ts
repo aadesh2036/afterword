@@ -3,8 +3,14 @@ export const theme = {
   tagline: 'a companion for the curious mind',
   colors: {
     primary: '#26372F',
-    background: '#F1EFE6',
-    secondary: '#536359',
+    background: '#FAF8F0',
+    secondary: '#526358',
   },
-  fonts: { heading: 'NunitoBold', body: 'NunitoRegular' },
+  fonts: {
+    display: 'LoraMedium',
+    italic: 'LoraItalic',
+    prose: 'LoraRegular',
+    heading: 'NunitoBold',
+    body: 'NunitoRegular',
+  },
 } as const;

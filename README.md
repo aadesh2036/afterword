@@ -18,6 +18,21 @@ afterword. helps readers understand difficult passages, reflect in their own wor
 
 ## App preview
 
+| Meet Pip | Start a journal | Return to your book |
+| --- | --- | --- |
+| ![Welcome screen](docs/preview/app-welcome.png) | ![Book creation](docs/preview/app-create.png) | ![Reading home](docs/preview/app-home.png) |
+
+These app previews use the mobile components in a browser simulation with sample data.
+
+### Web
+
+[Welcome screen](docs/preview/web-welcome.png) · [Local setup](web/README.md)
+
+![Web dashboard with a current book and its latest reflection](docs/preview/web-home.png)
+
+<details>
+<summary>Earlier mobile previews of the reading and voice tools</summary>
+
 <table>
   <tr>
     <td align="center" width="33%"><img src="docs/preview/welcome.png" alt="Welcome screen with Pip the reading owl and a motivational quote" width="250" /><br/><strong>Meet Pip</strong></td>
@@ -36,13 +51,15 @@ afterword. helps readers understand difficult passages, reflect in their own wor
   </tr>
 </table>
 
-*Screens rendered from the updated app UI using illustrative reading data and mock AI responses.*
+*These earlier screens use illustrative reading data and mock AI responses.*
+
+</details>
 
 ## Features
 
 - **Book journals & custom covers** — organize reading by chapter or date, search your library and entries, and personalize any book cover with 8 palettes, 6 geometric styles, or a cropped photo.
 - **Book suggestions (Discover)** — personalized book cards generated with **Sarvam 105B** + live **Open Library** web-search tool calling, using your journal metadata, reflections, genre/mood/length filters, and a short note — with verified links and one-tap **Add to library**.
-- **Difficult word library & flashcards** — a small floating bubble available across the app that looks up any word via **Token Factory `gemma4`** + **Mayura / Sarvam Translate** into 23 languages, with **shared cache-first lookup** to save credits, one-tap save, and 3D spaced flashcards.
+- **Difficult word library & flashcards** — the book icon beside your profile opens word lookup via **Token Factory `gemma4`** + **Mayura / Sarvam Translate** into 23 languages, with **shared cache-first lookup** to save credits, one-tap save, and 3D spaced flashcards.
 - **Read & understand** — scan up to five pages or paste a passage, crop and rotate photos in-app before extracting text, and discuss interpretations with a contextual AI companion.
 - **Live conversation & sound mixer** — real-time captions, reactive 25-bar waveforms, one-tap mute, a volume/pace/mic-check mixer sheet, and auto-speak toggle. The AI closes naturally when understanding seems clear.
 - **Reflect** — turn your voice or written thoughts into an editable, personal journal entry with live length progress and radiating record feedback.
@@ -62,7 +79,7 @@ afterword. helps readers understand difficult passages, reflect in their own wor
 
 ## Brand identity
 
-The supplied open-book symbol and Nunito typography carry through the app. Deep Forest (`#26372F`), Paper (`#F1EFE6`) and Muted Forest (`#536359`) form the core palette.
+Both clients pair the supplied open-book symbol with Lora for headings and reading, and Nunito for controls. The reading surfaces use forest green (`#214C3B`) on warm paper (`#FAF8F0`). [Illustrations and prompts](docs/branding/reader-art.md) are included with the project.
 
 <img src="docs/branding/afterword-primary-outlined.svg" width="150" alt="Primary logo on Paper" /> <img src="docs/branding/afterword-dark-outlined.svg" width="150" alt="Reversed logo on Deep Forest" />
 
@@ -90,7 +107,7 @@ npm start
 
 Scan Metro’s QR code in [Expo Go for SDK 58](https://expo.dev/go?device=true&platform=android&sdkVersion=58). The app uses the LAN address from `mobile/.env` so no USB connection is necessary. For a deployed HTTPS API set `EXPO_PUBLIC_API_URL` to the HTTPS URL and `EXPO_PUBLIC_ALLOW_LAN_HTTP=false`, then run `npm start`.
 
-1. Meet Pip, the animated reading owl, and a randomly selected original reading quote. Tap **Let's read**, then create an account with a 15+ character password or sign in. Start a journal and choose chapter or date grouping.
+1. Tap **Start reading** to create an account with a 15+ character password, or choose **Sign in**. Returning readers with an active session go straight to their journal. Start a journal and choose chapter or date grouping.
 2. **Reflect** accepts typed text or several 28-second recordings. Tap Transcribe for each clip. Check the transcript, review and shorten it, then save.
 3. **Read & understand** accepts pasted text or up to five pages from the camera or gallery. Choose the printed language, extract and correct the passage, then tap **Use this passage**. Choose a conversation language independently. Share your interpretation first, by text, a single voice message (up to 28 seconds) or **Live**.
 4. The companion closes when your understanding seems clear and your questions are resolved. There is no fixed turn count. Each reply uses the passage and up to eight recent exchanges. The app then drafts a reflection from your words alone. Choose **Finish early** for a shorter conversation or **Use my words** to skip AI drafting. Review and edit before saving. Open the saved entry to compare the note with your original words.
@@ -200,7 +217,7 @@ sudo firewall-cmd --zone=home --add-port=3000/tcp --timeout=30m
 | Path | Purpose |
 | --- | --- |
 | `mobile/app/` | Router layout, welcome route and temporary smoke route |
-| `mobile/assets/` | Supplied book icon, Nunito fonts and font license |
+| `mobile/assets/` | Book icon, illustrations, Lora and Nunito fonts and licenses |
 | `mobile/constants/theme.ts` | Brand copy, colors and font names shared with NativeWind |
 | `mobile/components/` | Reusable controls |
 | `mobile/services/api.ts` | Fetch wrapper returning the HTTP response |

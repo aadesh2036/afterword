@@ -1,5 +1,6 @@
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useEffect, useState } from 'react';
-import { Text, TouchableOpacity, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { Image, Text, TouchableOpacity, View, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {
   FadeInDown,
   ReduceMotion,
@@ -15,13 +16,16 @@ import {
   ChevronLeft,
   ChevronRight,
   House,
-  Mic,
+  PenLine,
+  Compass,
+  BookA,
+  ArrowLeftRight,
   NotebookText,
-  RefreshCw,
+  History,
   Sparkles,
   type LucideIcon,
 } from 'lucide-react-native';
-import { BookInfo, Button, Copy, Heading, ui, palette as c } from './JournalUI';
+import { BookInfo, Button, Copy, ui, palette as c } from './JournalUI';
 import {
   AnimatedMeter,
   RecallFlipCard,
@@ -33,7 +37,7 @@ import {
 } from './Motion';
 import type { Book, Entry } from '../services/journal';
 
-const tabs = { Home: House, Library: BookOpen, Journal: NotebookText, Recall: RefreshCw };
+const tabs = { Home: House, Library: BookOpen, Journal: NotebookText, Recall: History };
 const tabKeys = Object.keys(tabs) as Tab[];
 export type Tab = keyof typeof tabs;
 
@@ -48,10 +52,7 @@ export function Navigation({ tab, go }: { tab: Tab; go: (tab: Tab) => void }) {
   useEffect(() => {
     pillX.value = motion ? withSpring(activeIndex, SPRING_TACTILE) : activeIndex;
     if (motion) {
-      iconPop.value = withSequence(
-        withTiming(1.14, { duration: 110 }),
-        withSpring(1, SPRING_SNAP),
-      );
+      iconPop.value = withSequence(withTiming(1.14, { duration: 110 }), withSpring(1, SPRING_SNAP));
     }
   }, [activeIndex, iconPop, motion, pillX]);
 
@@ -64,10 +65,7 @@ export function Navigation({ tab, go }: { tab: Tab; go: (tab: Tab) => void }) {
   }));
 
   return (
-    <View
-      onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
-      style={styles.navigation}
-    >
+    <View onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)} style={styles.navigation}>
       {slotWidth > 0 && (
         <Animated.View
           pointerEvents="none"
@@ -144,7 +142,7 @@ function Action({
       <View style={{ flex: 1, gap: 2 }}>
         <Text
           style={[
-            ui.label,
+            ui.title,
             { color: ink, fontSize: compact ? 16 : 18, lineHeight: compact ? 20 : 23 },
           ]}
         >
@@ -168,6 +166,8 @@ export function Dashboard({
   book,
   count,
   latestEntry,
+  wordCount,
+  openWords,
   go,
   start,
   editCover,
@@ -177,6 +177,8 @@ export function Dashboard({
   book: Book;
   count: number;
   latestEntry?: Entry;
+  wordCount: number;
+  openWords: () => void;
   go: (tab: Tab) => void;
   start: (mode: 'direct' | 'guided') => void;
   editCover: () => void;
@@ -187,39 +189,61 @@ export function Dashboard({
   const compact = width < 360 || height < 680;
   return (
     <>
-      <SectionRise style={{ gap: 3 }}>
-        <Heading>Continue reading</Heading>
-      </SectionRise>
-
-      <SectionRise delay={45}>
-        <TactilePress
-          accessibilityLabel={'Open ' + book.title + ' in library'}
-          onPress={() => go('Library')}
-          scaleTo={0.985}
-          style={[styles.bookCard, compact && { padding: 12, gap: 10 }]}
+      <SectionRise style={[ui.row, { justifyContent: 'space-between', gap: 6 }]}>
+        <Text
+          accessibilityRole="header"
+          style={[ui.title, { fontSize: compact ? 21 : 25, flexShrink: 1 }]}
         >
-          <BookInfo book={book} compact={compact} onEditCover={editCover} animateCover>
-            <View style={styles.count}>
-              <NotebookText color={c.forest} size={15} />
-              <Text style={[ui.small, { color: c.forest, fontSize: 12 }]}>
-                {count} {count === 1 ? 'reflection' : 'reflections'}
-              </Text>
-            </View>
-          </BookInfo>
-          {!compact && (
-            <View style={styles.bookFooter}>
-              <Text style={[ui.small, { color: c.forest }]}>Switch book</Text>
-              <ChevronRight color={c.forest} size={19} />
-            </View>
-          )}
+          Welcome back.
+        </Text>
+        <TactilePress onPress={() => go('Library')} style={[ui.row, { gap: 6, minHeight: 48 }]}>
+          <ArrowLeftRight size={16} color={c.forest} />
+          <Text style={[ui.label, { fontSize: 14 }]}>Switch book</Text>
         </TactilePress>
       </SectionRise>
-
+      <SectionRise delay={45}>
+        <View style={styles.bookCard}>
+          <View
+            pointerEvents="none"
+            style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 128 }}
+          >
+            <Image
+              source={require('../assets/images/hills.jpg')}
+              style={{ position: 'absolute', width: '100%', height: '100%' }}
+              resizeMode="stretch"
+              accessible={false}
+            />
+            <Svg width="100%" height="100%" style={{ position: 'absolute' }}>
+              <Defs>
+                <LinearGradient id="fade" x1="0%" x2="0%" y1="0%" y2="100%">
+                  <Stop offset="0%" stopColor="#FFF0D9" />
+                  <Stop offset="50%" stopColor="#FFF0D9" stopOpacity={0.87} />
+                  <Stop offset="100%" stopColor="#FFF0D9" stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill="url(#fade)" />
+            </Svg>
+          </View>
+          <BookInfo book={book} compact={compact} onEditCover={editCover} animateCover current>
+            <TactilePress
+              accessibilityLabel="Open journal"
+              onPress={() => go('Journal')}
+              style={[ui.row, { minHeight: 48, gap: 6 }]}
+            >
+              <NotebookText color={c.forest} size={16} />
+              <Text style={[ui.label, { fontSize: 14, flexShrink: 1 }]}>
+                {count ? count + (count === 1 ? ' reflection' : ' reflections') : 'Open journal'}
+              </Text>
+              <ChevronRight color={c.forest} size={16} />
+            </TactilePress>
+          </BookInfo>
+        </View>
+      </SectionRise>
       <SectionRise delay={95} style={{ gap: 10 }}>
         <Action
           compact={compact}
           title="Read & understand"
-          caption="Explore a passage from your book"
+          caption="Talk through a passage"
           icon={BookOpen}
           color={c.forest}
           onPress={() => start('guided')}
@@ -227,62 +251,63 @@ export function Dashboard({
         <Action
           compact={compact}
           title="Reflect"
-          caption="Speak or write your thoughts"
-          icon={Mic}
-          color={c.sage}
+          caption="Speak or write a thought"
+          icon={PenLine}
+          color={c.mist}
           onPress={() => start('direct')}
         />
         <Action
           compact={compact}
           title="Recall"
-          caption="Revisit your saved reflections"
-          icon={RefreshCw}
-          color={c.cream}
+          caption="Revisit your reflections"
+          icon={History}
+          color="#F4E6D7"
           onPress={() => go('Recall')}
         />
       </SectionRise>
-
-      {latestEntry && !compact && (
-        <SectionRise delay={145}>
-          <TactilePress
-            accessibilityLabel="Open your latest reflection"
-            onPress={() => openEntry(latestEntry)}
-            scaleTo={0.985}
-            style={styles.latestCard}
-          >
-            <View style={[ui.row, { justifyContent: 'space-between' }]}>
-              <Text style={[ui.small, { color: c.forest, fontSize: 12, fontFamily: 'NunitoBold' }]}>
-                LATEST NOTE
-              </Text>
-              <Text style={[ui.small, { fontSize: 12 }]}>
-                {new Date(latestEntry.createdAt).toLocaleDateString(undefined, {
-                  day: 'numeric',
-                  month: 'short',
-                })}
-              </Text>
-            </View>
-            <Text style={[ui.body, { fontSize: 15, lineHeight: 21 }]} numberOfLines={2}>
-              {latestEntry.approved?.note || latestEntry.original}
-            </Text>
-            <View style={[ui.row, { gap: 4 }]}>
-              <Text style={[ui.small, { color: c.forest, fontSize: 13 }]}>Open reflection</Text>
-              <ChevronRight color={c.forest} size={15} />
-            </View>
+      <SectionRise delay={135} style={{ gap: 6 }}>
+        <View style={[ui.row, { justifyContent: 'space-between' }]}>
+          <Text style={[ui.title, { fontSize: 21, flexShrink: 1 }]}>From your journal</Text>
+          <TactilePress onPress={() => go('Journal')} style={[ui.row, { minHeight: 48, gap: 3 }]}>
+            <Text style={[ui.label, { fontSize: 14 }]}>View all</Text>
+            <ChevronRight color={c.forest} size={15} />
           </TactilePress>
-        </SectionRise>
-      )}
-
-      <SectionRise delay={180}>
+        </View>
         <TactilePress
-          accessibilityLabel="Discover book suggestions from your journal"
-          onPress={discover}
-          scaleTo={0.98}
-          style={styles.discoverPill}
+          onPress={() => (latestEntry ? openEntry(latestEntry) : start('direct'))}
+          style={styles.latestCard}
         >
-          <Sparkles size={17} color={c.forest} />
-          <Text style={[ui.label, { fontSize: 14, color: c.forest, flex: 1 }]}>
-            Discover your next read
+          <Text style={ui.eyebrow}>
+            {latestEntry
+              ? new Date(latestEntry.createdAt).toLocaleDateString(undefined, {
+                  month: 'long',
+                  day: 'numeric',
+                })
+              : 'Your first reflection'}
           </Text>
+          <Text style={ui.prose} numberOfLines={3}>
+            {latestEntry
+              ? latestEntry.approved?.note || latestEntry.original
+              : 'What made you pause on the page today?'}
+          </Text>
+          <View style={[ui.row, { gap: 4 }]}>
+            <Text style={[ui.label, { fontSize: 14 }]}>
+              {latestEntry ? 'Open reflection' : 'Write a reflection'}
+            </Text>
+            <ChevronRight color={c.forest} size={15} />
+          </View>
+        </TactilePress>
+      </SectionRise>
+      <SectionRise delay={170}>
+        <TactilePress onPress={openWords} style={styles.explore}>
+          <BookA size={21} color={c.forest} />
+          <Text style={[ui.label, { flex: 1 }]}>Word library</Text>
+          <Text style={ui.small}>{wordCount} saved</Text>
+          <ChevronRight size={17} color={c.forest} />
+        </TactilePress>
+        <TactilePress onPress={discover} style={styles.explore}>
+          <Compass size={21} color={c.forest} />
+          <Text style={[ui.label, { flex: 1 }]}>Discover your next read</Text>
           <ChevronRight size={17} color={c.forest} />
         </TactilePress>
       </SectionRise>
@@ -313,7 +338,7 @@ export function Recall({
       <SectionRise>
         <View style={[ui.panel, styles.empty]}>
           <View style={styles.icon}>
-            <RefreshCw color={c.forest} size={24} />
+            <History color={c.forest} size={24} />
           </View>
           <Text style={ui.label}>An idea worth revisiting</Text>
           <Copy>Save your first reflection to review it here.</Copy>
@@ -339,7 +364,7 @@ export function Recall({
       {entry.passage && (
         <Text
           numberOfLines={5}
-          style={[ui.body, { borderLeftWidth: 2, borderLeftColor: c.forest, paddingLeft: 12 }]}
+          style={[ui.prose, { borderLeftWidth: 2, borderLeftColor: c.forest, paddingLeft: 12 }]}
         >
           “{entry.passage}”
         </Text>
@@ -352,12 +377,17 @@ export function Recall({
             : 'What idea did you want to remember from this reading?'}
         </Text>
       </View>
-      <Button title="Reveal answer" onPress={() => setRevealed(true)} />
+      <Button title="Reveal reflection" onPress={() => setRevealed(true)} />
     </View>
   );
 
   const backFace = (
-    <View style={[ui.panel, { backgroundColor: c.paper, padding: 20, gap: 18, borderWidth: 1.5, borderColor: c.sage }]}>
+    <View
+      style={[
+        ui.panel,
+        { backgroundColor: c.paper, padding: 20, gap: 18, borderWidth: 1.5, borderColor: c.sage },
+      ]}
+    >
       <View style={ui.row}>
         <View style={[styles.icon, { backgroundColor: c.mist }]}>
           <NotebookText color={c.forest} size={21} />
@@ -366,11 +396,11 @@ export function Recall({
       </View>
       <View>
         <Text style={[ui.small, { color: c.forest, marginBottom: 6 }]}>YOUR REFLECTION</Text>
-        <Text selectable style={[ui.title, { fontSize: 22, lineHeight: 30 }]}>
+        <Text selectable style={ui.prose}>
           {entry.approved?.note || entry.original}
         </Text>
       </View>
-      <Button title="Hide answer" light onPress={() => setRevealed(false)} />
+      <Button title="Hide reflection" light onPress={() => setRevealed(false)} />
     </View>
   );
 
@@ -451,7 +481,7 @@ const styles = StyleSheet.create({
   action: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 84,
+    minHeight: 76,
     gap: 12,
     padding: 13,
     borderRadius: 20,
@@ -459,38 +489,23 @@ const styles = StyleSheet.create({
   icon: {
     height: 43,
     width: 43,
-    borderRadius: 14,
+    borderRadius: 23,
     backgroundColor: c.cream,
     justifyContent: 'center',
     alignItems: 'center',
   },
   bookCard: {
-    borderRadius: 22,
-    backgroundColor: c.paper,
-    padding: 16,
-    gap: 16,
-    borderWidth: 1,
-    borderColor: '#E2DED0',
+    borderRadius: 20,
+    backgroundColor: '#FFF0D9',
+    padding: 18,
+    paddingBottom: 55,
+    overflow: 'hidden',
   },
-  bookFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderTopWidth: 1,
-    borderColor: '#E6E2D6',
-    paddingTop: 12,
-  },
-  count: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignSelf: 'flex-start',
-    gap: 5,
-    alignItems: 'center',
-    backgroundColor: c.mist,
-    borderRadius: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    marginTop: 7,
+  explore: {
+    ...ui.row,
+    minHeight: 60,
+    borderBottomWidth: 1,
+    borderBottomColor: c.line,
   },
   latestCard: {
     borderRadius: 18,
@@ -499,15 +514,6 @@ const styles = StyleSheet.create({
     gap: 6,
     borderWidth: 1,
     borderColor: '#E2DED0',
-  },
-  discoverPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 9,
-    borderRadius: 16,
-    backgroundColor: c.mist,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
   },
   empty: { alignItems: 'stretch', gap: 16 },
   pager: {

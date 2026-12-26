@@ -5,12 +5,12 @@
     "scheme": "afterword",
     "version": "1.0.0",
     "icon": "./assets/images/afterword-icon.png",
-    "backgroundColor": "#F1EFE6",
+    "backgroundColor": "#FAF8F0",
     "userInterfaceStyle": "light",
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/afterword-icon.png",
-        "backgroundColor": "#F1EFE6"
+        "backgroundColor": "#FAF8F0"
       }
     },
     "plugins": [

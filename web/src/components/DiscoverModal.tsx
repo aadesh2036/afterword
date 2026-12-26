@@ -261,7 +261,7 @@ export function DiscoverModal({
                   <span key={d} style={{ animationDelay: `${d}ms` }} className="typing-dot h-2.5 w-2.5 rounded-full bg-forest" />
                 ))}
               </div>
-              <p className="font-bold text-ink">Searching with Sarvam 105B…</p>
+              <p className="font-bold text-ink">Finding books for you…</p>
               <p className="text-sm text-muted">Checking Open Library for verified titles, years, and page counts.</p>
             </div>
           )}
@@ -271,7 +271,7 @@ export function DiscoverModal({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-mist px-3 py-1.5 text-xs font-bold text-forest">
                   {result.webSearchUsed ? <Globe className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-                  {result.webSearchUsed ? 'Sarvam 105B · Web search' : 'Sarvam 105B'}
+                  {result.webSearchUsed ? 'AI picks with web search' : 'AI picks'}
                 </span>
                 <button
                   type="button"

@@ -9,8 +9,8 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
-import { ArrowRight, RefreshCw, Sparkles } from 'lucide-react-native';
-import { Brand, Button, Page, palette as c, ui } from './JournalUI';
+import { ArrowRight, RefreshCw, UserRound } from 'lucide-react-native';
+import { Brand, Page, palette as c, ui } from './JournalUI';
 import { QuoteReveal, SectionRise, SPRING_TACTILE, TactilePress, useSafeMotion } from './Motion';
 
 // Original short prompts, available offline without a model or network call.
@@ -27,28 +27,28 @@ const quotes = [
   'Carry one idea with you when you close the book.',
 ];
 
-export function Welcome({ continueReading }: { continueReading: () => void }) {
+export function Welcome({ continueReading }: { continueReading: (signup: boolean) => void }) {
   const { width, height } = useWindowDimensions();
-  const mascotSize = Math.min(width - 72, height < 680 ? 140 : 258);
+  const compact = height < 710;
+  const mascotSize = Math.min(width - 52, height * (compact ? 0.28 : 0.36), 380);
+  const size = Math.min(width * 0.102, compact ? 34 : 42);
   const [quoteIndex, setQuoteIndex] = useState(() => Math.floor(Math.random() * quotes.length));
   const motion = useSafeMotion();
 
   const floatY = useSharedValue(0);
   const tilt = useSharedValue(-1.2);
   const wiggle = useSharedValue(0);
-  const halo = useSharedValue(1);
   const spin = useSharedValue(0);
 
   useEffect(() => {
     if (!motion) {
       floatY.value = 0;
       tilt.value = 0;
-      halo.value = 1;
       return;
     }
     floatY.value = withRepeat(
       withSequence(
-        withTiming(-10, { duration: 1950, easing: Easing.inOut(Easing.sin) }),
+        withTiming(-5, { duration: 1950, easing: Easing.inOut(Easing.sin) }),
         withTiming(0, { duration: 1950, easing: Easing.inOut(Easing.sin) }),
       ),
       -1,
@@ -62,25 +62,10 @@ export function Welcome({ continueReading }: { continueReading: () => void }) {
       -1,
       false,
     );
-    halo.value = withRepeat(
-      withSequence(
-        withTiming(1.06, { duration: 2100, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0.97, { duration: 2100, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
-    );
-  }, [floatY, halo, motion, tilt]);
+  }, [floatY, motion, tilt]);
 
   const pipStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: floatY.value },
-      { rotate: `${tilt.value + wiggle.value}deg` },
-    ],
-  }));
-
-  const haloStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: halo.value }],
+    transform: [{ translateY: floatY.value }, { rotate: `${tilt.value + wiggle.value}deg` }],
   }));
 
   const spinStyle = useAnimatedStyle(() => ({
@@ -105,126 +90,120 @@ export function Welcome({ continueReading }: { continueReading: () => void }) {
       });
     }
     setQuoteIndex(
-      (current) =>
-        (current + 1 + Math.floor(Math.random() * (quotes.length - 1))) % quotes.length,
+      (current) => (current + 1 + Math.floor(Math.random() * (quotes.length - 1))) % quotes.length,
     );
   }
 
   return (
-    <Page
-      footer={
-        <SectionRise delay={180} style={{ paddingHorizontal: 20, paddingVertical: 10 }}>
-          <Button
-            title="Let's read"
-            icon={<ArrowRight color={c.paper} size={22} />}
-            onPress={continueReading}
-          />
-        </SectionRise>
-      }
-    >
-      <Brand />
-      <View
-        style={{ flex: 1, justifyContent: 'center', gap: height < 680 ? 8 : 14, paddingTop: 6 }}
-      >
-        <View
-          style={{
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: mascotSize + (height < 680 ? 8 : 18),
-          }}
+    <Page>
+      <Brand>
+        <TactilePress
+          onPress={() => continueReading(false)}
+          style={[
+            ui.row,
+            {
+              minHeight: 48,
+              gap: 7,
+              borderWidth: 1,
+              borderColor: '#97A38D',
+              borderRadius: 25,
+              paddingHorizontal: 15,
+            },
+          ]}
         >
-          <Animated.View
-            style={[
-              {
-                position: 'absolute',
-                width: mascotSize * 0.83,
-                height: mascotSize * 0.83,
-                borderRadius: mascotSize * 0.5,
-                backgroundColor: c.mist,
-              },
-              haloStyle,
-            ]}
-          />
-          <View style={{ position: 'absolute', top: 14, right: 24 }}>
-            <Sparkles size={27} strokeWidth={1.65} color={c.amber} />
-          </View>
-          <Pressable
-            onPress={nudgePip}
-            accessibilityRole="imagebutton"
-            accessibilityLabel="Pip the reading owl. Tap to say hello."
-          >
-            <Animated.View style={pipStyle}>
-              <Image
-                source={require('../assets/images/reading-owl.png')}
-                resizeMode="contain"
-                style={{ width: mascotSize, height: mascotSize }}
-                accessibilityLabel="A cheerful little owl enjoying a book"
-              />
-            </Animated.View>
-          </Pressable>
-        </View>
-
-        <SectionRise delay={60} style={{ gap: 6 }}>
+          <UserRound size={17} color={c.forest} />
+          <Text style={[ui.label, { fontSize: 15 }]}>Sign in</Text>
+        </TactilePress>
+      </Brand>
+      <View
+        style={{
+          flexGrow: 1,
+          backgroundColor: c.background,
+          justifyContent: 'center',
+          gap: compact ? 10 : 18,
+        }}
+      >
+        <Pressable
+          style={{ alignSelf: 'center', mixBlendMode: 'multiply' }}
+          onPress={nudgePip}
+          accessibilityRole="imagebutton"
+          accessibilityLabel="Pip the reading owl. Tap to say hello."
+        >
+          <Animated.View style={pipStyle}>
+            <Image
+              source={require('../assets/images/reading-nook.jpg')}
+              resizeMode="contain"
+              style={{ width: mascotSize, height: mascotSize * 0.8 }}
+            />
+          </Animated.View>
+        </Pressable>
+        <SectionRise delay={60} style={{ gap: 12 }}>
           <Text
             accessibilityRole="header"
             style={[
               ui.title,
+              { fontSize: size, lineHeight: size * 1.2, letterSpacing: -1.6, textAlign: 'center' },
+            ]}
+          >
+            A little reading,{'\n'}
+            <Text style={ui.italic}>a lot of wonder.</Text>
+          </Text>
+          <Text
+            style={[
+              ui.small,
               {
-                fontSize: height < 680 ? 27 : 34,
-                lineHeight: height < 680 ? 32 : 40,
                 textAlign: 'center',
+                fontSize: 16,
+                lineHeight: 24,
+                maxWidth: 350,
+                alignSelf: 'center',
               },
             ]}
           >
-            A little reading,{'\n'}a lot of wonder.
-          </Text>
-          <Text style={[ui.small, { textAlign: 'center' }]}>
-            Meet Pip, your curious reading companion.
+            Explore tricky passages, capture your thoughts, and remember more of what you read.
           </Text>
         </SectionRise>
-
-        <SectionRise delay={130}>
-          <View
-            style={[
-              ui.panel,
-              {
-                backgroundColor: c.cream,
-                paddingVertical: height < 680 ? 10 : 16,
-                paddingHorizontal: 18,
-                gap: 8,
-              },
-            ]}
-          >
-            <View style={[ui.row, { justifyContent: 'space-between' }]}>
-              <Text style={[ui.label, { fontSize: 15 }]}>A thought for today</Text>
-              <TactilePress
-                accessibilityLabel="Get another reading quote"
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 15,
-                  backgroundColor: c.mist,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-                onPress={nextQuote}
-              >
-                <Animated.View style={spinStyle}>
-                  <RefreshCw size={19} color={c.forest} />
-                </Animated.View>
-              </TactilePress>
-            </View>
+        <SectionRise delay={100}>
+          <TactilePress style={ui.button} onPress={() => continueReading(true)}>
+            <Text style={[ui.label, { color: c.paper }]}>Start reading</Text>
+            <ArrowRight color={c.paper} size={20} />
+          </TactilePress>
+        </SectionRise>
+      </View>
+      <SectionRise delay={130}>
+        <View
+          style={[ui.panel, ui.row, { backgroundColor: '#EBEFDF', padding: compact ? 13 : 18 }]}
+        >
+          <View style={{ flex: 1, gap: 6 }}>
+            <Text style={ui.eyebrow}>A thought for today</Text>
             <QuoteReveal quoteKey={quoteIndex}>
               <Text
                 accessibilityLiveRegion="polite"
-                style={[ui.body, { fontSize: 19, lineHeight: 26 }]}
+                style={[ui.italic, { fontSize: 16, lineHeight: 23, color: c.ink }]}
               >
                 “{quotes[quoteIndex]}”
               </Text>
             </QuoteReveal>
           </View>
-        </SectionRise>
-      </View>
+          <TactilePress
+            accessibilityLabel="Get another reading quote"
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 24,
+              borderWidth: 1,
+              borderColor: '#97A38D',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            onPress={nextQuote}
+          >
+            <Animated.View style={spinStyle}>
+              <RefreshCw size={18} color={c.forest} />
+            </Animated.View>
+          </TactilePress>
+        </View>
+      </SectionRise>
     </Page>
   );
 }

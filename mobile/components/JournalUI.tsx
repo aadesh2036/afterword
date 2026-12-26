@@ -25,29 +25,44 @@ import { TactilePress } from './Motion';
 
 export const palette = {
   ...theme.colors,
-  ink: '#132F25',
-  forest: '#193C2F',
+  ink: '#1D392E',
+  forest: '#214C3B',
   sage: '#B3C7A4',
-  cream: '#EAE3D2',
-  paper: '#FFFCF4',
-  mist: '#DCE5D1',
-  line: '#DDDCCE',
-  muted: '#727D6C',
+  cream: '#F1E8D7',
+  paper: '#FFFEFA',
+  mist: '#E4ECDB',
+  line: '#E1DFD2',
+  muted: '#586956',
   amber: '#BD8B4B',
 };
 const c = palette;
 export const ui = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  title: { fontFamily: theme.fonts.heading, fontSize: 28, color: c.ink, lineHeight: 35 },
+  title: {
+    fontFamily: theme.fonts.display,
+    fontSize: 29,
+    letterSpacing: -0.8,
+    color: c.ink,
+    lineHeight: 38,
+  },
+  prose: { fontFamily: theme.fonts.prose, fontSize: 17, lineHeight: 28, color: c.ink },
+  italic: { fontFamily: theme.fonts.italic, color: '#4B6C4A' },
+  eyebrow: {
+    fontFamily: theme.fonts.heading,
+    fontSize: 11,
+    letterSpacing: 1.5,
+    color: '#51664B',
+    textTransform: 'uppercase',
+  },
   label: { fontFamily: theme.fonts.heading, fontSize: 17, color: c.ink },
   body: { fontFamily: theme.fonts.body, fontSize: 17, lineHeight: 24, color: c.ink },
   small: { fontFamily: theme.fonts.body, fontSize: 15, lineHeight: 21, color: c.secondary },
-  panel: { padding: 18, borderRadius: 23, backgroundColor: c.paper, gap: 12 },
+  panel: { padding: 18, borderRadius: 18, backgroundColor: c.paper, gap: 12 },
   button: {
     minHeight: 54,
     paddingVertical: 13,
     paddingHorizontal: 14,
-    borderRadius: 15,
+    borderRadius: 28,
     backgroundColor: c.forest,
     flexDirection: 'row',
     alignItems: 'center',
@@ -166,9 +181,11 @@ export function Brand({ children }: { children?: ReactNode }) {
       <View style={[ui.row, { gap: 7, flexShrink: 1 }]}>
         <Image
           source={require('../assets/images/afterword-icon.png')}
-          style={{ width: 43, height: 43 }}
+          style={{ width: 34, height: 34 }}
         />
-        <Text style={[ui.title, { fontSize: 25, flexShrink: 1 }]}>{theme.name}</Text>
+        <Text style={[ui.title, { fontSize: 23, letterSpacing: -1.1, flexShrink: 1 }]}>
+          {theme.name}
+        </Text>
       </View>
       {children}
     </View>
@@ -250,15 +267,17 @@ export function BookInfo({
   compact,
   onEditCover,
   animateCover = false,
+  current = false,
   children,
 }: {
   book: Book;
   compact?: boolean;
   onEditCover?: () => void;
   animateCover?: boolean;
+  current?: boolean;
   children?: ReactNode;
 }) {
-  const width = compact ? 48 : 98;
+  const width = compact ? (current ? 74 : 54) : 86;
   const coverNode = (
     <View style={{ position: 'relative' }}>
       <BookCover
@@ -266,7 +285,7 @@ export function BookInfo({
         author={book.author}
         cover={book.cover}
         width={width}
-        compact={compact}
+        compact={compact && !current}
         animate={animateCover}
       />
       {onEditCover && (
@@ -309,6 +328,7 @@ export function BookInfo({
         coverNode
       )}
       <View style={{ flex: 1, gap: 3 }}>
+        {current && <Text style={[ui.eyebrow, { fontSize: 10 }]}>Currently reading</Text>}
         <Text
           numberOfLines={3}
           style={[ui.title, { fontSize: compact ? 19 : 23, lineHeight: compact ? 24 : 28 }]}
@@ -316,7 +336,7 @@ export function BookInfo({
           {book.title}
         </Text>
         {!!book.author && (
-          <Text numberOfLines={2} style={ui.body}>
+          <Text numberOfLines={2} style={ui.small}>
             {book.author}
           </Text>
         )}

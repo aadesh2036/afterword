@@ -1,6 +1,6 @@
+import { Brand } from './components/Brand';
 import { useEffect, useRef, useState } from 'react';
 import {
-  BookA,
   BookOpen,
   BookPlus,
   CalendarDays,
@@ -10,8 +10,7 @@ import {
   LogOut,
   NotebookText,
   Palette,
-  RefreshCw,
-  Sparkles,
+  History,
   Trash2,
   UserRound,
   X,
@@ -71,6 +70,7 @@ export function App() {
   const [selectedEntry, setSelectedEntry] = useState<Entry>();
   const [profileOpen, setProfileOpen] = useState(false);
   const [toast, setToast] = useState('');
+  const [notice, setNotice] = useState('');
   const toastTimer = useRef<number | undefined>(undefined);
 
   // Create book form state
@@ -103,13 +103,8 @@ export function App() {
 
   async function onAuthenticated(token: string) {
     localStorage.setItem(TOKEN_KEY, token);
-    setBooting(true);
-    try {
-      setData(await loadLibrary(token));
-      setTab('Home');
-    } finally {
-      setBooting(false);
-    }
+    setData(await loadLibrary(token));
+    go('Home');
   }
 
   async function signOut() {
@@ -118,15 +113,36 @@ export function App() {
     localStorage.removeItem(TOKEN_KEY);
     setData(undefined);
     setProfileOpen(false);
+    setNewTitle('');
+    setNewAuthor('');
+    setNewOrg('date');
+    setNewCover({ color: 'sage', pattern: 'arc' });
+    setToast('');
+    setNotice('');
   }
 
+  function go(next: Tab) {
+    setCreating(false);
+    setTab(next);
+  }
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab, creating]);
+
   async function selectBook(id: string) {
-    if (!data) return;
+    if (!data || busy) return;
+    if (id === data.book?._id) return go('Home');
     setBusy(true);
+    setNotice('');
     try {
       await request('/me', data.token, { currentBook: id }, 'PATCH');
       setData(await loadLibrary(data.token));
       setTab('Home');
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : 'Could not update your library. Please try again.',
+      );
     } finally {
       setBusy(false);
     }
@@ -136,6 +152,7 @@ export function App() {
     e.preventDefault();
     if (!data || !newTitle.trim()) return;
     setBusy(true);
+    setNotice('');
     try {
       await request('/books', data.token, {
         title: newTitle.trim(),
@@ -154,14 +171,22 @@ export function App() {
       setData(await loadLibrary(data.token));
       setTab('Home');
       showToast('Book journal created');
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : 'Could not update your library. Please try again.',
+      );
     } finally {
       setBusy(false);
     }
   }
 
-  async function saveBookEdit(target: Book, patch: { title: string; author?: string; cover: BookCoverData }) {
+  async function saveBookEdit(
+    target: Book,
+    patch: { title: string; author?: string; cover: BookCoverData },
+  ) {
     if (!data) return;
     setBusy(true);
+    setNotice('');
     try {
       const updated = await request<Book>(
         `/books/${target._id}`,
@@ -188,6 +213,10 @@ export function App() {
       );
       setEditingBook(undefined);
       showToast('Book cover updated');
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : 'Could not update your library. Please try again.',
+      );
     } finally {
       setBusy(false);
     }
@@ -196,10 +225,15 @@ export function App() {
   async function deleteBook(target: Book) {
     if (!data || !window.confirm(`Delete “${target.title}” and all its reflections?`)) return;
     setBusy(true);
+    setNotice('');
     try {
       await request(`/books/${target._id}`, data.token, undefined, 'DELETE');
       setData(await loadLibrary(data.token));
       showToast('Book deleted');
+    } catch (error) {
+      setNotice(
+        error instanceof Error ? error.message : 'Could not update your library. Please try again.',
+      );
     } finally {
       setBusy(false);
     }
@@ -207,7 +241,12 @@ export function App() {
 
   async function deleteEntry(entry: Entry) {
     if (!data?.book || !window.confirm('Delete this reflection permanently?')) return;
-    await request(`/books/${data.book._id}/items/${entry._id}`, data.token, undefined, 'DELETE');
+    try {
+      await request(`/books/${data.book._id}/items/${entry._id}`, data.token, undefined, 'DELETE');
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : 'Could not delete this reflection.');
+      return;
+    }
     setData((prev) =>
       prev ? { ...prev, entries: prev.entries.filter((e) => e._id !== entry._id) } : prev,
     );
@@ -228,7 +267,9 @@ export function App() {
       await request('/me', data.token, { currentBook: prevId }, 'PATCH').catch(() => {});
     }
     setData((prev) =>
-      prev ? { ...prev, books: [created, ...prev.books.filter((b) => b._id !== created._id)] } : prev,
+      prev
+        ? { ...prev, books: [created, ...prev.books.filter((b) => b._id !== created._id)] }
+        : prev,
     );
     showToast(`Added “${created.title}”`);
   }
@@ -242,7 +283,7 @@ export function App() {
     );
   }
 
-  if (!data) return <WelcomeAuth onAuthenticated={(t) => void onAuthenticated(t)} />;
+  if (!data) return <WelcomeAuth onAuthenticated={onAuthenticated} />;
 
   const book = data.book;
   const showCreate = creating || !book;
@@ -250,112 +291,86 @@ export function App() {
     { id: 'Home', icon: Home },
     { id: 'Library', icon: BookOpen },
     { id: 'Journal', icon: NotebookText },
-    { id: 'Recall', icon: RefreshCw },
+    { id: 'Recall', icon: History },
   ];
 
   return (
-    <div className="min-h-screen bg-paper flex flex-col md:flex-row">
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 lg:w-72 shrink-0 flex-col bg-ivory p-5 gap-6 sticky top-0 h-screen">
-        <div className="flex items-center gap-2.5 px-2">
-          <img src="/afterword-icon.png" alt="afterword." className="h-10 w-10" />
-          <span className="text-2xl font-bold text-ink tracking-tight">afterword.</span>
-        </div>
-
-        <nav className="flex flex-col gap-1.5">
-          {navItems.map(({ id, icon: Icon }) => {
-            const active = !showCreate && tab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setCreating(false);
-                  setTab(id);
+    <div className="min-h-screen bg-paper">
+      <header className="site-bar">
+        <div className="flex items-center justify-between gap-2 max-w-6xl mx-auto">
+          <button aria-label="afterword. Home" onClick={() => go('Home')}>
+            <Brand />
+          </button>
+          {book && (
+            <nav className="hidden md:flex items-center gap-1">
+              {navItems.map(({ id, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => go(id)}
+                  aria-current={!creating && tab === id ? 'page' : undefined}
+                >
+                  <Icon size={18} />
+                  {id}
+                </button>
+              ))}
+            </nav>
+          )}
+          <div className="flex gap-2 items-center">
+            {book && (
+              <WordBubble
+                token={data.token}
+                defaultLanguage={data.reader.language}
+                currentBookId={book?._id}
+                words={data.words}
+                onWordSaved={(entry) => {
+                  setData((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          words: [entry, ...prev.words.filter((w) => w._id !== entry._id)],
+                        }
+                      : prev,
+                  );
+                  showToast(`Saved “${entry.word}”`);
                 }}
-                className={`h-12 px-4 rounded-2xl flex items-center gap-3 font-bold text-sm transition ${
-                  active ? 'bg-forest text-ivory' : 'text-ink hover:bg-mist/70'
-                }`}
-              >
-                <Icon className="h-5 w-5" />
-                {id}
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="flex flex-col gap-1.5 pt-4 border-t border-cream">
-          <button
-            type="button"
-            onClick={() => setDiscoverOpen(true)}
-            className="h-12 px-4 rounded-2xl bg-mist text-forest flex items-center gap-3 font-bold text-sm hover:bg-sage/60 transition"
-          >
-            <Sparkles className="h-5 w-5" /> Discover books
-          </button>
-          <button
-            type="button"
-            onClick={() => setWordsOpen(true)}
-            className="h-12 px-4 rounded-2xl bg-cream text-ink flex items-center justify-between font-bold text-sm hover:bg-sage/40 transition"
-          >
-            <span className="flex items-center gap-3">
-              <BookA className="h-5 w-5 text-forest" /> Word library
-            </span>
-            <span className="rounded-full bg-ivory px-2 py-0.5 text-xs text-forest">
-              {data.words.length}
-            </span>
-          </button>
+                onOpenLibrary={() => setWordsOpen(true)}
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              className="h-11 w-11 rounded-full bg-mist flex items-center justify-center text-forest"
+              aria-label="Account"
+            >
+              <UserRound size={20} />
+            </button>
+          </div>
         </div>
-
-        <div className="mt-auto rounded-2xl bg-paper p-3.5 flex items-center gap-3">
-          <span className="h-9 w-9 rounded-full bg-sage flex items-center justify-center text-forest shrink-0">
-            <UserRound className="h-4 w-4" />
-          </span>
-          <span className="text-xs font-bold text-ink truncate flex-1">{data.reader.email}</span>
-          <button
-            type="button"
-            onClick={() => void signOut()}
-            title="Sign out"
-            className="p-2 rounded-xl text-muted hover:bg-[#F6E2DD] hover:text-clay-deep transition"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
-      </aside>
-
-      {/* Mobile Top Bar */}
-      <header className="md:hidden sticky top-0 z-20 flex items-center justify-between px-4 py-3 bg-paper/95 backdrop-blur border-b border-cream">
-        <div className="flex items-center gap-2">
-          <img src="/afterword-icon.png" alt="afterword." className="h-9 w-9" />
-          <span className="text-xl font-bold text-ink">afterword.</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => setProfileOpen(true)}
-          className="h-10 w-10 rounded-full bg-sage flex items-center justify-center text-forest"
-          aria-label="Account"
-        >
-          <UserRound className="h-5 w-5" />
-        </button>
       </header>
-
-      {/* Main Content */}
-      <main className="flex-1 w-full max-w-5xl mx-auto px-5 py-6 md:py-10 pb-28 md:pb-12">
+      <main className="w-full max-w-6xl mx-auto px-4 sm:px-8 pt-5 md:pt-9 pb-28 md:pb-12">
         {showCreate ? (
-          <form onSubmit={createBook} className="animate-rise max-w-lg mx-auto space-y-5">
+          <form onSubmit={createBook} className="new-book animate-rise max-w-xl mx-auto space-y-4">
             <div>
               <h1 className="text-3xl font-bold text-ink">Start a book journal</h1>
-              <p className="text-muted mt-1">Give your next read a cover and a place to grow.</p>
+              <p className="text-muted mt-1">
+                All you need is a title. You can change the cover anytime.
+              </p>
             </div>
 
             <button
               type="button"
               onClick={() => setPickingNewCover(true)}
-              className="w-full rounded-[24px] bg-ivory p-5 flex items-center gap-5 text-left hover:bg-white transition"
+              className="cover-preview w-full rounded-[20px] p-5 flex items-center gap-5 text-left hover:bg-white transition"
             >
-              <BookCover title={newTitle || 'Your next book'} author={newAuthor} cover={newCover} width={82} />
+              <BookCover
+                title={newTitle || 'Your next book'}
+                author={newAuthor}
+                cover={newCover}
+                width={72}
+              />
               <div className="flex-1 space-y-1.5">
                 <span className="font-bold text-ink block">Book cover</span>
-                <span className="text-xs text-muted block">Pick a color, style, or upload the real cover photo.</span>
+                <span className="text-xs text-muted block">Choose a design or upload a photo.</span>
                 <span className="inline-flex items-center gap-1.5 rounded-xl bg-mist px-3 py-1.5 text-xs font-bold text-forest mt-1">
                   <Palette className="h-3.5 w-3.5" /> Customize cover
                 </span>
@@ -363,9 +378,12 @@ export function App() {
             </button>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-bold text-ink">Book title</label>
+              <label className="text-sm font-bold text-ink" htmlFor="title">
+                Book title
+              </label>
               <input
                 required
+                id="title"
                 maxLength={300}
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
@@ -375,8 +393,11 @@ export function App() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-bold text-ink">Author <span className="font-normal text-muted">(optional)</span></label>
+              <label className="text-sm font-bold text-ink" htmlFor="author">
+                Author <span className="font-normal text-muted">(optional)</span>
+              </label>
               <input
+                id="author"
                 maxLength={200}
                 value={newAuthor}
                 onChange={(e) => setNewAuthor(e.target.value)}
@@ -385,16 +406,30 @@ export function App() {
               />
             </div>
 
+            <p className="text-sm font-bold">Group reflections by</p>
             <div className="grid grid-cols-2 gap-3">
-              {([
-                { id: 'date', label: 'By date', desc: 'Follow your reading days', icon: CalendarDays },
-                { id: 'chapter', label: 'By chapter', desc: 'Follow the book structure', icon: List },
-              ] as const).map((opt) => {
+              {(
+                [
+                  {
+                    id: 'date',
+                    label: 'By date',
+                    desc: 'Follow your reading days',
+                    icon: CalendarDays,
+                  },
+                  {
+                    id: 'chapter',
+                    label: 'By chapter',
+                    desc: 'Follow the book structure',
+                    icon: List,
+                  },
+                ] as const
+              ).map((opt) => {
                 const active = newOrg === opt.id;
                 const Icon = opt.icon;
                 return (
                   <button
                     key={opt.id}
+                    aria-pressed={active}
                     type="button"
                     onClick={() => setNewOrg(opt.id)}
                     className={`rounded-2xl p-4 text-left space-y-1.5 transition ${
@@ -409,7 +444,7 @@ export function App() {
               })}
             </div>
 
-            <div className="flex gap-2">
+            <div className="sticky bottom-0 flex gap-2 py-2 bg-paper">
               {book && (
                 <button
                   type="button"
@@ -432,6 +467,9 @@ export function App() {
           <Dashboard
             book={book}
             count={data.entries.length}
+            wordCount={data.words.length}
+            onGoJournal={() => go('Journal')}
+            onOpenWords={() => setWordsOpen(true)}
             latestEntry={data.entries[0]}
             onStartReading={() => setMode('guided')}
             onStartReflect={() => setMode('direct')}
@@ -460,6 +498,7 @@ export function App() {
           />
         ) : (
           <RecallView
+            key={data.entries.length}
             entries={data.entries}
             onReflect={() => setMode('direct')}
             onOpenEntry={setSelectedEntry}
@@ -476,33 +515,23 @@ export function App() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setTab(id)}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => go(id)}
                 className="flex-1 flex flex-col items-center gap-0.5 py-1"
               >
-                <span className={`w-12 h-8 rounded-2xl flex items-center justify-center ${active ? 'bg-mist text-forest' : 'text-muted'}`}>
+                <span
+                  className={`w-12 h-8 rounded-2xl flex items-center justify-center ${active ? 'bg-mist text-forest' : 'text-muted'}`}
+                >
                   <Icon className="h-5 w-5" />
                 </span>
-                <span className={`text-[11px] ${active ? 'font-bold text-ink' : 'text-muted'}`}>{id}</span>
+                <span className={`text-[11px] ${active ? 'font-bold text-ink' : 'text-muted'}`}>
+                  {id}
+                </span>
               </button>
             );
           })}
         </nav>
       )}
-
-      {/* Floating Difficult Word Bubble */}
-      <WordBubble
-        token={data.token}
-        defaultLanguage={data.reader.language}
-        currentBookId={book?._id}
-        words={data.words}
-        onWordSaved={(entry) => {
-          setData((prev) =>
-            prev ? { ...prev, words: [entry, ...prev.words.filter((w) => w._id !== entry._id)] } : prev,
-          );
-          showToast(`Saved “${entry.word}”`);
-        }}
-        onOpenLibrary={() => setWordsOpen(true)}
-      />
 
       {/* Modals */}
       {mode && book && (
@@ -579,34 +608,41 @@ export function App() {
       {selectedEntry && book && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 p-4">
           <div className="animate-rise w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-[28px] bg-paper p-6 space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div>
+            <div className="sticky -top-6 -mx-1 px-1 bg-paper py-2 flex items-start justify-between gap-3">
+              <div className="min-w-0">
                 <span className="text-xs font-bold tracking-wider text-forest">REFLECTION</span>
-                <h2 className="text-2xl font-bold text-ink">{selectedEntry.chapter || book.title}</h2>
-                <p className="text-xs text-muted">{new Date(selectedEntry.createdAt).toLocaleString()}</p>
+                <h2 className="text-2xl font-bold text-ink line-clamp-2">
+                  {selectedEntry.chapter || book.title}
+                </h2>
+                <p className="text-xs text-muted">
+                  {new Date(selectedEntry.createdAt).toLocaleString()}
+                </p>
               </div>
               <button
                 type="button"
+                aria-label="Close reflection"
                 onClick={() => setSelectedEntry(undefined)}
-                className="h-10 w-10 rounded-full bg-mist flex items-center justify-center text-ink"
+                className="shrink-0 h-11 w-11 rounded-full bg-mist flex items-center justify-center text-ink"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
             {selectedEntry.approved?.note && (
               <div className="rounded-2xl bg-mist p-4 space-y-1">
-                <span className="text-xs font-bold text-forest">Short note</span>
-                <p className="text-ink">{selectedEntry.approved.note}</p>
+                <span className="text-xs font-bold text-forest">My reflection</span>
+                <p className="prose-text">{selectedEntry.approved.note}</p>
               </div>
             )}
-            <div className="rounded-2xl bg-ivory p-4 space-y-1">
-              <span className="text-xs font-bold text-muted">My words</span>
-              <p className="text-ink whitespace-pre-wrap">{selectedEntry.original}</p>
-            </div>
+            {selectedEntry.original !== selectedEntry.approved?.note && (
+              <div className="rounded-2xl bg-ivory p-4 space-y-1">
+                <span className="text-xs font-bold text-muted">My words</span>
+                <p className="prose-text">{selectedEntry.original}</p>
+              </div>
+            )}
             {selectedEntry.passage && (
               <div className="rounded-2xl bg-cream p-4 space-y-1">
                 <span className="text-xs font-bold text-muted">Passage</span>
-                <p className="border-l-2 border-forest pl-3 text-ink">{selectedEntry.passage}</p>
+                <p className="prose-text border-l-2 border-forest pl-3">{selectedEntry.passage}</p>
               </div>
             )}
             <button
@@ -645,9 +681,23 @@ export function App() {
         </div>
       )}
 
+      {notice && (
+        <div
+          role="alert"
+          className="fixed z-[70] top-4 inset-x-4 mx-auto max-w-lg rounded-2xl bg-[#F6E2DD] text-clay-deep px-4 py-2 flex items-center justify-between shadow-lg"
+        >
+          {notice}
+          <button type="button" className="p-3" aria-label="Dismiss" onClick={() => setNotice('')}>
+            <X size={20} />
+          </button>
+        </div>
+      )}
       {/* Non-blocking Toast */}
       {toast && (
-        <div className="animate-rise fixed top-5 left-1/2 -translate-x-1/2 z-[60] rounded-full bg-forest px-5 py-2.5 text-sm font-bold text-ivory flex items-center gap-2 shadow-lg">
+        <div
+          role="status"
+          className="pointer-events-none fixed bottom-20 md:bottom-5 w-max max-w-[90vw] left-1/2 -translate-x-1/2 z-[60] rounded-full bg-forest px-5 py-2.5 text-sm font-bold text-ivory flex items-center gap-2 shadow-lg"
+        >
           <Check className="h-4 w-4 text-sage" />
           {toast}
         </div>

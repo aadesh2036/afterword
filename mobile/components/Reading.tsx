@@ -14,7 +14,13 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
-import Animated, { FadeInDown, FadeInLeft, FadeInRight, ReduceMotion, useSharedValue } from 'react-native-reanimated';
+import Animated, {
+  FadeInDown,
+  FadeInLeft,
+  FadeInRight,
+  ReduceMotion,
+  useSharedValue,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReadingUpload } from '../services/upload';
 import { randomUUID } from 'expo-crypto';
@@ -46,7 +52,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react-native';
-import { BookInfo, ui, palette as c, Button, Copy, Field, Heading, Page } from './JournalUI';
+import { ui, palette as c, Button, Copy, Field, Heading, Page } from './JournalUI';
 import {
   request,
   streamDiscussion,
@@ -560,7 +566,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                     <ChevronDown color={c.ink} size={20} />
                   )}
                 </View>
-                <Text style={ui.body} numberOfLines={expanded ? undefined : 2}>
+                <Text style={ui.prose} numberOfLines={expanded ? undefined : 2}>
                   {passage}
                 </Text>
               </TouchableOpacity>
@@ -808,22 +814,24 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
           >
             <ArrowLeft color={c.ink} />
           </TouchableOpacity>
-          <Text
-            accessibilityRole="header"
-            style={[ui.title, { flex: 1, fontSize: compact ? 21 : 24, lineHeight: 30 }]}
-          >
-            {step === 'review' ? 'Make it yours' : guided ? 'Read & understand' : 'Reflect'}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text
+              accessibilityRole="header"
+              style={[ui.title, { fontSize: compact ? 21 : 24, lineHeight: 30 }]}
+            >
+              {step === 'review' ? 'Make it yours' : guided ? 'Read & understand' : 'Reflect'}
+            </Text>
+            <Text style={ui.small} numberOfLines={1}>
+              {book.title}
+            </Text>
+          </View>
         </View>
         <Progress guided={guided} step={step} />
-        <View style={[ui.panel, reading.book, compact && { padding: 8 }]}>
-          <BookInfo compact book={book} />
-        </View>
         {!!busy && <Busy label={busy} />}
         <View pointerEvents={busy ? 'none' : 'auto'} style={{ gap: 14 }}>
           {step === 'pages' && (
             <>
-              <Copy>Choose up to five pages in order, or paste a passage below.</Copy>
+              <Copy>Photograph a page or paste a passage below.</Copy>
               <Text style={ui.label}>Page language</Text>
               <LanguagePicker page value={source} change={setSource} />
               <Text style={ui.small}>
@@ -922,7 +930,12 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                       accessibilityRole="button"
                       accessibilityLabel="Clear passage text"
                       onPress={() => setPassage('')}
-                      style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: c.mist }}
+                      style={{
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        borderRadius: 8,
+                        backgroundColor: c.mist,
+                      }}
                     >
                       <Text style={[ui.small, { fontSize: 12, color: c.forest }]}>Clear</Text>
                     </TouchableOpacity>
@@ -932,7 +945,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               <Field
                 multiline
                 editable={!busy}
-                style={{ minHeight: 160 }}
+                style={[ui.prose, { minHeight: 160 }]}
                 placeholder="Paste a passage or edit extracted text"
                 value={passage}
                 onChangeText={setPassage}
@@ -975,29 +988,41 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   </TouchableOpacity>
                 )}
               </View>
+              <Field
+                multiline
+                accessibilityLabel="My thoughts"
+                editable={!locked}
+                style={[ui.prose, { minHeight: 130 }]}
+                placeholder="What comes to mind?"
+                value={thought}
+                onChangeText={setThought}
+              />
+              {thought.length > 12000 && <Copy>Shorten your thoughts to 12,000 characters.</Copy>}
               {!clip && (
-                <View style={[reading.voiceArea, compact && { paddingVertical: 8, gap: 5 }]}>
+                <View
+                  style={[
+                    reading.voiceArea,
+                    ui.row,
+                    { paddingVertical: 4, justifyContent: 'center' },
+                  ]}
+                >
                   <View
                     style={{
-                      width: compact ? 76 : 88,
-                      height: compact ? 76 : 88,
+                      width: 60,
+                      height: 60,
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}
                   >
-                    <PulseRings
-                      active={recording}
-                      color="#904333"
-                      size={compact ? 72 : 84}
-                    />
+                    <PulseRings active={recording} color="#904333" size={54} />
                     <TactilePress
                       accessibilityLabel={recording ? 'Stop recording' : 'Record a thought'}
                       onPress={() => run('Microphone', record)}
                       scaleTo={0.93}
                       style={{
                         backgroundColor: recording ? '#904333' : c.forest,
-                        width: compact ? 72 : 84,
-                        height: compact ? 72 : 84,
+                        width: 54,
+                        height: 54,
                         borderRadius: 42,
                         justifyContent: 'center',
                         alignItems: 'center',
@@ -1006,20 +1031,18 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                       {recording ? (
                         <Square size={32} fill={c.paper} color={c.paper} />
                       ) : (
-                        <Mic size={46} color={c.paper} strokeWidth={1.7} />
+                        <Mic size={26} color={c.paper} strokeWidth={1.7} />
                       )}
                     </TactilePress>
                   </View>
-                  <Text style={ui.label}>
+                  <Text style={[ui.label, { flexShrink: 1 }]}>
                     {recording
                       ? 'Stop · 00:' + String(Math.floor(durationMillis / 1000)).padStart(2, '0')
-                      : 'Tap to record · 28s'}
+                      : 'Record a thought · 28s'}
                   </Text>
                 </View>
               )}
-              <Text style={ui.small}>
-                Voice is optional. Write freely, or record and edit your transcript.
-              </Text>
+
               {!!clip && (
                 <>
                   <Button
@@ -1029,16 +1052,6 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   <Button light title="Discard clip" onPress={() => setClip('')} />
                 </>
               )}
-              <Text style={ui.label}>My thoughts</Text>
-              <Field
-                multiline
-                editable={!locked}
-                style={{ minHeight: 170 }}
-                placeholder="What comes to mind?"
-                value={thought}
-                onChangeText={setThought}
-              />
-              {thought.length > 12000 && <Copy>Shorten your thoughts to 12,000 characters.</Copy>}
             </>
           )}
           {step === 'review' && (
@@ -1075,10 +1088,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                         >
                           {active && <Check size={14} color={c.paper} strokeWidth={2.5} />}
                           <Text
-                            style={[
-                              ui.label,
-                              { fontSize: 14, color: active ? c.paper : c.ink },
-                            ]}
+                            style={[ui.label, { fontSize: 14, color: active ? c.paper : c.ink }]}
                           >
                             {name}
                           </Text>
@@ -1093,7 +1103,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               <Field
                 multiline
                 editable={!busy}
-                style={{ minHeight: 170 }}
+                style={[ui.prose, { minHeight: 170 }]}
                 placeholder="The thought I want to remember"
                 value={note}
                 onChangeText={setNote}
@@ -1286,7 +1296,6 @@ const reading = StyleSheet.create({
     borderTopRightRadius: 24,
   },
   secondaryAction: { alignItems: 'center', justifyContent: 'center', minHeight: 48, padding: 8 },
-  book: { borderWidth: 1, borderColor: c.cream, padding: 14 },
   thumbnail: {
     backgroundColor: c.paper,
     borderRadius: 14,
