@@ -63,11 +63,35 @@ export function allowTransport(req, { production = false, allowLanHttp = false }
   return local || (allowLanHttp && address && privateNetworks.check(address));
 }
 
-export function createApp({ production = false, allowLanHttp = false } = {}) {
+export function createApp({ production = false, allowLanHttp = false, corsOrigins } = {}) {
   const app = express();
   app.disable('x-powered-by');
   if (production) app.set('trust proxy', 'loopback');
-  app.use(helmet());
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+
+  const configuredOrigins = new Set(
+    (corsOrigins ?? (process.env.CORS_ORIGINS || '').split(','))
+      .map((origin) => origin.trim().replace(/\/+$/, ''))
+      .filter(Boolean),
+  );
+  const localDevOrigin = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i;
+
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin) {
+      const normalized = origin.replace(/\/+$/, '');
+      const allowed = configuredOrigins.has(normalized) || (!production && localDevOrigin.test(normalized));
+      if (allowed) {
+        res.set('Access-Control-Allow-Origin', origin);
+        res.set('Vary', 'Origin');
+        res.set('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+        res.set('Access-Control-Allow-Headers', 'Authorization,Content-Type');
+        res.set('Access-Control-Max-Age', '86400');
+      }
+      if (req.method === 'OPTIONS') return res.sendStatus(allowed ? 204 : 403);
+    }
+    next();
+  });
   app.use((req, res, next) => {
     if (req.path !== '/health' && !allowTransport(req, { production, allowLanHttp })) {
       return res.status(403).json({ error: 'HTTPS required' });

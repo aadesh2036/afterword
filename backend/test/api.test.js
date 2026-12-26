@@ -589,3 +589,23 @@ test('word lookup uses gemma4 + mayura/sarvam-translate with cache-first credit 
   await fresh.delete('/words/' + saved._id).set(a).expect(204);
   assert.equal((await fresh.get('/words').set(a).expect(200)).body.length, 0);
 });
+
+test('CORS allows configured Amplify origins and local dev origins only', async () => {
+  const prod = request(createApp({ production: true, corsOrigins: ['https://main.demo.amplifyapp.com'] }));
+  const ok = await prod.options('/books')
+    .set('X-Forwarded-Proto', 'https')
+    .set('Origin', 'https://main.demo.amplifyapp.com')
+    .expect(204);
+  assert.equal(ok.headers['access-control-allow-origin'], 'https://main.demo.amplifyapp.com');
+
+  await prod.options('/books')
+    .set('X-Forwarded-Proto', 'https')
+    .set('Origin', 'https://evil.example')
+    .expect(403);
+
+  const dev = request(createApp({ production: false }));
+  const local = await dev.options('/books')
+    .set('Origin', 'http://localhost:5173')
+    .expect(204);
+  assert.equal(local.headers['access-control-allow-origin'], 'http://localhost:5173');
+});
