@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
-import { UserRound } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, TouchableOpacity, Modal, Text, View } from 'react-native';
+import { Check, UserRound } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Modal, Text, View } from 'react-native';
 import { BookInfo, Brand, Heading, Page, ui, palette as c } from '../components/JournalUI';
 import { Dashboard, Navigation, Recall, type Tab } from '../components/JournalHome';
 import {
@@ -11,10 +11,20 @@ import {
   JournalEntries,
   LibraryShelf,
 } from '../components/LibraryViews';
+import { CoverEditor } from '../components/CoverEditor';
+import { TactilePress, ToastBanner } from '../components/Motion';
 import { AuthView } from '../components/AuthView';
 import { Welcome } from '../components/Welcome';
 import { Reading } from '../components/Reading';
-import { ApiError, list, request, type Book, type Entry, type Reader } from '../services/journal';
+import {
+  ApiError,
+  list,
+  request,
+  type Book,
+  type BookCover,
+  type Entry,
+  type Reader,
+} from '../services/journal';
 
 const key = 'afterword.session';
 type Library = { token: string; books: Book[]; reader: Reader; book?: Book; entries: Entry[] };
@@ -41,14 +51,32 @@ export default function Home() {
   const [adding, setAdding] = useState(false);
   const [welcome, setWelcome] = useState(true);
   const [profile, setProfile] = useState(false);
+  const [editingBook, setEditingBook] = useState<Book>();
+  const [savingCover, setSavingCover] = useState(false);
+  const [toast, setToast] = useState('');
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function showToast(message: string) {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast(message);
+    toastTimer.current = setTimeout(() => setToast(''), 2400);
+  }
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
+
   function go(next: Tab) {
     setTab(next);
     setAdding(false);
     setProfile(false);
   }
+
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
   const [chapters, setChapters] = useState(false);
+  const [cover, setCover] = useState<BookCover>({ color: 'sage', pattern: 'arc' });
   const [mode, setMode] = useState<'direct' | 'guided'>();
   const [selected, setSelected] = useState<Entry>();
   const book = data?.book;
@@ -103,11 +131,57 @@ export default function Home() {
         title,
         author: author.trim() || undefined,
         organization: chapters ? 'chapter' : 'date',
+        cover: {
+          color: cover.color ?? 'sage',
+          pattern: cover.pattern ?? 'arc',
+          ...(cover.image ? { image: cover.image } : {}),
+        },
       });
+    const wasNew = !id;
     setTitle('');
     setAuthor('');
+    setCover({ color: 'sage', pattern: 'arc' });
     go('Home');
     setData(await library(data.token));
+    if (wasNew) showToast('Book journal created');
+  }
+
+  async function saveBookEdit(target: Book, patch: { title: string; author?: string; cover: BookCover }) {
+    if (!data) return;
+    setSavingCover(true);
+    try {
+      const updated = await request<Book>(
+        '/books/' + target._id,
+        data.token,
+        {
+          title: patch.title,
+          author: patch.author ?? null,
+          cover: {
+            color: patch.cover.color ?? 'sage',
+            pattern: patch.cover.pattern ?? 'arc',
+            image: patch.cover.image ?? null,
+          },
+        },
+        'PATCH',
+      );
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          books: prev.books.map((b) => (b._id === updated._id ? updated : b)),
+          book: prev.book?._id === updated._id ? updated : prev.book,
+        };
+      });
+      setEditingBook(undefined);
+      showToast('Book cover updated');
+    } catch (error) {
+      Alert.alert(
+        'Could not update book',
+        error instanceof Error ? error.message : 'Please try again.',
+      );
+    } finally {
+      setSavingCover(false);
+    }
   }
 
   function submit() {
@@ -152,110 +226,143 @@ export default function Home() {
 
   const creating = adding || !book;
   return (
-    <Page
-      key={profile ? 'profile' : creating ? 'create' : tab}
-      footer={book && !profile && !adding ? <Navigation tab={tab} go={go} /> : undefined}
-    >
-      <Brand>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Profile"
-          onPress={() => setProfile(!profile)}
-          style={{
-            width: 48,
-            height: 48,
-            backgroundColor: c.sage,
-            borderRadius: 24,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <UserRound color={c.forest} size={26} />
-        </TouchableOpacity>
-      </Brand>
-      {profile ? (
-        <Account
-          reader={data.reader}
-          back={() => setProfile(false)}
-          signOut={() =>
-            run(async () => {
-              await request('/auth/logout', data.token, {}, 'POST');
-              await SecureStore.deleteItemAsync(key);
-              setTitle('');
-              setAuthor('');
-              setSelected(undefined);
-              go('Home');
-              setData(undefined);
-            })
-          }
-        />
-      ) : creating ? (
-        <CreateBook
-          title={title}
-          author={author}
-          chapters={chapters}
-          setTitle={setTitle}
-          setAuthor={setAuthor}
-          setChapters={setChapters}
-          create={() => run(() => choose())}
-          cancel={book ? () => setAdding(false) : undefined}
-        />
-      ) : tab === 'Home' ? (
-        <Dashboard book={book} count={data.entries.length} go={go} start={setMode} />
-      ) : tab === 'Library' ? (
-        <LibraryShelf
-          books={data.books}
-          current={book}
-          add={() => setAdding(true)}
-          choose={(id) => run(() => choose(id))}
-        />
-      ) : tab === 'Recall' ? (
-        <>
-          <Heading>Recall</Heading>
-          <BookInfo book={book} compact />
-          <Recall entries={data.entries} reflect={() => setMode('direct')} open={setSelected} />
-        </>
-      ) : (
-        <JournalEntries
-          book={book}
-          entries={data.entries}
-          reflect={() => setMode('direct')}
-          open={setSelected}
-        />
-      )}
-      {mode && book && (
-        <Reading
-          token={data.token}
-          book={book}
-          guided={mode === 'guided'}
-          language={data.reader.language}
-          chapters={[
-            ...new Set(data.entries.flatMap((entry) => (entry.chapter ? [entry.chapter] : []))),
-          ]}
-          close={() => setMode(undefined)}
-          saved={(entry, language) => {
-            setMode(undefined);
-            go('Journal');
-            setData({
-              ...data,
-              reader: { ...data.reader, language },
-              entries: [entry, ...data.entries.filter((existing) => existing._id !== entry._id)],
-            });
-          }}
-        />
-      )}
-      {selected && book && (
-        <Modal onRequestClose={() => setSelected(undefined)} animationType="fade">
-          <Page>
-            <EntryDetails
-              book={book}
-              entry={selected}
-              tab={tab}
-              back={() => setSelected(undefined)}
-            />
-          </Page>
-        </Modal>
-      )}
-    </Page>
+    <View style={{ flex: 1 }}>
+      <Page
+        key={profile ? 'profile' : creating ? 'create' : tab}
+        footer={book && !profile && !adding ? <Navigation tab={tab} go={go} /> : undefined}
+      >
+        <Brand>
+          <TactilePress
+            accessibilityLabel="Profile"
+            onPress={() => setProfile(!profile)}
+            style={{
+              width: 48,
+              height: 48,
+              backgroundColor: c.sage,
+              borderRadius: 24,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <UserRound color={c.forest} size={26} />
+          </TactilePress>
+        </Brand>
+        {profile ? (
+          <Account
+            reader={data.reader}
+            back={() => setProfile(false)}
+            signOut={() =>
+              run(async () => {
+                await request('/auth/logout', data.token, {}, 'POST');
+                await SecureStore.deleteItemAsync(key);
+                setTitle('');
+                setAuthor('');
+                setCover({ color: 'sage', pattern: 'arc' });
+                setSelected(undefined);
+                go('Home');
+                setData(undefined);
+              })
+            }
+          />
+        ) : creating ? (
+          <CreateBook
+            title={title}
+            author={author}
+            chapters={chapters}
+            cover={cover}
+            setTitle={setTitle}
+            setAuthor={setAuthor}
+            setChapters={setChapters}
+            setCover={setCover}
+            create={() => run(() => choose())}
+            cancel={book ? () => setAdding(false) : undefined}
+          />
+        ) : tab === 'Home' ? (
+          <Dashboard
+            book={book}
+            count={data.entries.length}
+            latestEntry={data.entries[0]}
+            go={go}
+            start={setMode}
+            editCover={() => setEditingBook(book)}
+            openEntry={setSelected}
+          />
+        ) : tab === 'Library' ? (
+          <LibraryShelf
+            books={data.books}
+            current={book}
+            add={() => setAdding(true)}
+            choose={(id) => run(() => choose(id))}
+            editBook={setEditingBook}
+          />
+        ) : tab === 'Recall' ? (
+          <>
+            <Heading>Recall</Heading>
+            <BookInfo book={book} compact onEditCover={() => setEditingBook(book)} />
+            <Recall entries={data.entries} reflect={() => setMode('direct')} open={setSelected} />
+          </>
+        ) : (
+          <JournalEntries
+            book={book}
+            entries={data.entries}
+            reflect={() => setMode('direct')}
+            open={setSelected}
+            editCover={() => setEditingBook(book)}
+          />
+        )}
+        {mode && book && (
+          <Reading
+            token={data.token}
+            book={book}
+            guided={mode === 'guided'}
+            language={data.reader.language}
+            chapters={[
+              ...new Set(data.entries.flatMap((entry) => (entry.chapter ? [entry.chapter] : []))),
+            ]}
+            close={() => setMode(undefined)}
+            saved={(entry, language) => {
+              setMode(undefined);
+              go('Journal');
+              setData({
+                ...data,
+                reader: { ...data.reader, language },
+                entries: [entry, ...data.entries.filter((existing) => existing._id !== entry._id)],
+              });
+              showToast('Reflection saved');
+            }}
+          />
+        )}
+        {selected && book && (
+          <Modal onRequestClose={() => setSelected(undefined)} animationType="slide">
+            <Page>
+              <EntryDetails
+                book={book}
+                entry={selected}
+                tab={tab}
+                back={() => setSelected(undefined)}
+              />
+            </Page>
+          </Modal>
+        )}
+        {editingBook && (
+          <CoverEditor
+            visible
+            editDetails
+            saving={savingCover}
+            initialTitle={editingBook.title}
+            initialAuthor={editingBook.author}
+            initialCover={editingBook.cover}
+            onClose={() => setEditingBook(undefined)}
+            onSave={(patch) => void saveBookEdit(editingBook, patch)}
+          />
+        )}
+      </Page>
+      <ToastBanner
+        message={toast}
+        color={c.forest}
+        textColor={c.paper}
+        icon={<Check size={16} color={c.sage} strokeWidth={2.5} />}
+      />
+    </View>
   );
 }

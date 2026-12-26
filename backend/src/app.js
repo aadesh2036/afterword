@@ -6,12 +6,29 @@ import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { authenticate, authRoutes } from './auth.js';
-import { Book, Item, Reader, kinds } from './models.js';
+import { Book, Item, Reader, coverColors, coverPatterns, kinds } from './models.js';
 
 const id = z.string().regex(/^[a-f\d]{24}$/i);
 const text = max => z.string().trim().min(1).max(max);
 const language = text(35).regex(/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i);
-const bookInput = z.strictObject({ organization: z.enum(['date', 'chapter']).optional(), title: text(300), author: text(200).optional() });
+const coverImage = z.string().max(90000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/);
+const coverInput = z.strictObject({
+  color: z.enum(coverColors).optional(),
+  pattern: z.enum(coverPatterns).optional(),
+  image: coverImage.nullable().optional(),
+});
+const bookInput = z.strictObject({
+  organization: z.enum(['date', 'chapter']).optional(),
+  title: text(300),
+  author: text(200).optional(),
+  cover: coverInput.optional(),
+});
+const bookPatch = z.strictObject({
+  organization: z.enum(['date', 'chapter']).optional(),
+  title: text(300).optional(),
+  author: text(200).nullable().optional(),
+  cover: coverInput.optional(),
+});
 const content = z.strictObject({
   chapter: text(120).optional(), passage: text(20000).optional(),
   original: text(12000), language, page: text(40).optional(), word: text(150).optional(),
@@ -87,6 +104,7 @@ export function createApp({ production = false, allowLanHttp = false } = {}) {
 
   app.post('/books', async (req, res) => {
     const data = bookInput.parse(req.body);
+    if (data.cover?.image === null) delete data.cover.image;
     const book = await mongoose.connection.transaction(async session => {
       const created = await new Book({ ...data, owner: req.owner }).save({ session });
       await Reader.updateOne({ _id: req.owner }, { currentBook: created._id }, { session });
@@ -105,6 +123,32 @@ export function createApp({ production = false, allowLanHttp = false } = {}) {
   app.param('book', (req, res, next, value) => {
     req.book = id.parse(value);
     next();
+  });
+
+  app.patch('/books/:book', async (req, res) => {
+    const patch = bookPatch.parse(req.body);
+    const { owner, book: bookId } = req;
+    const existing = await Book.findOne({ owner, _id: bookId });
+    if (!existing) return missing(res);
+    if (patch.title !== undefined) existing.title = patch.title;
+    if (patch.author !== undefined) existing.author = patch.author === null ? undefined : patch.author;
+    if (patch.organization !== undefined) existing.organization = patch.organization;
+    if (patch.cover) {
+      const current = existing.cover ? existing.cover.toObject() : { color: 'sage', pattern: 'arc' };
+      const next = {
+        color: patch.cover.color ?? current.color ?? 'sage',
+        pattern: patch.cover.pattern ?? current.pattern ?? 'arc',
+        ...(patch.cover.image === null
+          ? {}
+          : patch.cover.image !== undefined
+            ? { image: patch.cover.image }
+            : current.image
+              ? { image: current.image }
+              : {}),
+      };
+      existing.cover = next;
+    }
+    res.json(await existing.save());
   });
 
   app.delete('/books/:book', async (req, res) => {

@@ -14,7 +14,7 @@ import {
   StyleSheet,
   useWindowDimensions,
 } from 'react-native';
-import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeInLeft, FadeInRight, ReduceMotion, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReadingUpload } from '../services/upload';
 import { randomUUID } from 'expo-crypto';
@@ -35,12 +35,15 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  Crop,
   Images,
   Mic,
   AudioLines,
   Send,
+  SlidersHorizontal,
   Square,
   Volume2,
+  VolumeX,
   X,
 } from 'lucide-react-native';
 import { BookInfo, ui, palette as c, Button, Copy, Field, Heading, Page } from './JournalUI';
@@ -53,10 +56,20 @@ import {
   type Language,
 } from '../services/journal';
 
+import { AudioMixer } from './AudioMixer';
+import { ImageCropper } from './ImageCropper';
 import { LanguagePicker } from './LanguagePicker';
 import { LiveTalk } from './LiveTalk';
+import { AnimatedMeter, PulseRings, TactilePress, TypingDots } from './Motion';
 import { hasVoice, languages } from '../constants/languages';
 import { useSpeech } from '../hooks/useSpeech';
+
+type PageImage = {
+  id: string;
+  uri: string;
+  originalUri: string;
+  cropped: boolean;
+};
 
 type Props = {
   token: string;
@@ -75,7 +88,16 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   const [lang, setLang] = useState(language);
   const [source, setSource] = useState(language);
   const [chapter, setChapter] = useState(chapters[0] ?? '');
-  const [images, setImages] = useState<string[]>([]);
+  const [images, setImages] = useState<PageImage[]>([]);
+  const [cropping, setCropping] = useState<{
+    id?: string;
+    uri: string;
+    indexLabel?: string;
+    isNew?: boolean;
+  } | null>(null);
+  const [mixerOpen, setMixerOpen] = useState(false);
+  const [liveListening, setLiveListening] = useState(false);
+  const micLevel = useSharedValue(0);
   const [passage, setPassage] = useState('');
   const [thought, setThought] = useState('');
   const [turns, setTurns] = useState<(Turn & { language: Language })[]>([]);
@@ -105,7 +127,21 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   const [clip, setClip] = useState('');
   const [recording, setRecording] = useState(false);
   const files = useRef(new Set<string>());
-  const { player, status, pace, setPace, listen } = useSpeech(token);
+  const {
+    player,
+    status,
+    pace,
+    setPace,
+    volume,
+    setVolume,
+    muted,
+    setMuted,
+    showCaptions,
+    setShowCaptions,
+    autoSpeak,
+    setAutoSpeak,
+    listen,
+  } = useSpeech(token);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY, (event) => {
     if (event.isFinished || event.hasError) {
       setRecording(false);
@@ -170,6 +206,18 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     }
   }
 
+  async function normalizeJpeg(assetUri: string, width = 0, height = 0) {
+    const context = ImageManipulator.manipulate(assetUri);
+    if (Math.max(width, height) > 2000)
+      context.resize(width > height ? { width: 2000 } : { height: 2000 });
+    const image = await context.renderAsync();
+    const jpeg = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.84 });
+    files.current.add(jpeg.uri);
+    image.release();
+    context.release();
+    return jpeg.uri;
+  }
+
   async function pick(camera: boolean) {
     if (camera && !(await Picker.requestCameraPermissionsAsync()).granted)
       throw new Error('Allow camera access in settings or choose a photo.');
@@ -182,24 +230,36 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
         });
     if (result.canceled) return;
     if (images.length + result.assets.length > 5) throw new Error('Choose up to five pages.');
-    const next = [...images];
+
+    const added: PageImage[] = [];
     for (const asset of result.assets) {
-      const context = ImageManipulator.manipulate(asset.uri);
-      if (Math.max(asset.width, asset.height) > 2000)
-        context.resize(asset.width > asset.height ? { width: 2000 } : { height: 2000 });
-      const image = await context.renderAsync();
-      const jpeg = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.82 });
-      files.current.add(jpeg.uri);
-      next.push(jpeg.uri);
-      image.release();
-      context.release();
+      const normalized = await normalizeJpeg(asset.uri, asset.width, asset.height);
+      added.push({
+        id: randomUUID(),
+        uri: normalized,
+        originalUri: normalized,
+        cropped: false,
+      });
     }
-    setImages(next);
+
+    // For a single captured/selected photo, open the cropper right away with a one-tap skip option.
+    if (added.length === 1) {
+      const item = added[0];
+      setCropping({
+        id: item.id,
+        uri: item.originalUri,
+        indexLabel: `Crop page ${images.length + 1}`,
+        isNew: true,
+      });
+      setImages((prev) => [...prev, item]);
+    } else {
+      setImages((prev) => [...prev, ...added]);
+    }
   }
 
   async function upload(audio: boolean) {
     const filesToSend: Uint8Array[] = [];
-    for (const uri of audio ? [clip] : images) {
+    for (const uri of audio ? [clip] : images.map((item) => item.uri)) {
       const file = new File(uri);
       if (!file.exists || !file.size) {
         throw new Error(
@@ -286,7 +346,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
       setNote('');
       setComplete(last);
       if (last) setFinishRequested(true);
-      if (voice && !signal && hasVoice(lang)) {
+      if (voice && !signal && hasVoice(lang) && autoSpeak && !muted) {
         setPending('');
         setReply('');
         setBusy('Preparing audio');
@@ -448,30 +508,29 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                     }}
                   />
                 </View>
-                {hasVoice(lang) && (
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={'Speech speed ' + pace + ' times. Tap to change'}
-                    disabled={(locked && !live) || status.playing}
-                    onPress={() => {
-                      player.pause();
-                      setPace(pace === 1 ? 1.1 : pace === 1.1 ? 1.25 : 1);
-                    }}
-                    style={[
-                      ui.row,
-                      {
-                        minHeight: 48,
-                        paddingHorizontal: 12,
-                        borderRadius: 16,
-                        gap: 6,
-                        backgroundColor: c.mist,
-                      },
-                    ]}
-                  >
-                    <Volume2 size={18} color={c.ink} />
-                    <Text style={ui.label}>{pace}×</Text>
-                  </TouchableOpacity>
-                )}
+                <TactilePress
+                  accessibilityLabel="Open voice and sound mixer"
+                  onPress={() => setMixerOpen(true)}
+                  style={[
+                    ui.row,
+                    {
+                      minHeight: 48,
+                      paddingHorizontal: 12,
+                      borderRadius: 16,
+                      gap: 6,
+                      backgroundColor: muted ? '#F3DFDA' : c.mist,
+                    },
+                  ]}
+                >
+                  {muted ? (
+                    <VolumeX size={18} color="#903E32" />
+                  ) : (
+                    <SlidersHorizontal size={18} color={c.ink} />
+                  )}
+                  <Text style={[ui.label, { fontSize: 14, color: muted ? '#903E32' : c.ink }]}>
+                    {hasVoice(lang) ? (muted ? 'Muted' : `${pace}×`) : 'Sound'}
+                  </Text>
+                </TactilePress>
               </View>
             </View>
             <ScrollView
@@ -515,7 +574,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               {!!pending && (
                 <>
                   <Bubble reader text={pending} />
-                  <Bubble text={reply || '…'} />
+                  <Bubble text={reply} thinking={!reply} />
                 </>
               )}
               {!!busy && !pending && !complete && <Busy label={busy} />}
@@ -527,11 +586,23 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   player={player}
                   token={token}
                   language={lang}
+                  volume={volume}
+                  muted={muted}
+                  autoSpeak={autoSpeak}
+                  showCaptions={showCaptions}
+                  micLevel={micLevel}
+                  onToggleMute={() => {
+                    if (muted && volume === 0) setVolume(0.75);
+                    setMuted(!muted);
+                  }}
+                  onOpenMixer={() => setMixerOpen(true)}
+                  onListeningChange={setLiveListening}
                   answer={(text, signal) => send(text, true, signal)}
                   speak={(text, signal, onStart) => listen(text, lang, signal, onStart)}
                   end={(partial, reason, finish) => {
                     if (finish) setFinishRequested(true);
                     setLive(false);
+                    setLiveListening(false);
                     if (partial) setThought(partial);
                     setVoiceError(reason ?? '');
                   }}
@@ -667,6 +738,24 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               )}
             </View>
           </KeyboardAvoidingView>
+          <AudioMixer
+            visible={mixerOpen}
+            onClose={() => setMixerOpen(false)}
+            volume={volume}
+            setVolume={setVolume}
+            muted={muted}
+            setMuted={setMuted}
+            pace={pace}
+            setPace={setPace}
+            voiceSupported={hasVoice(lang)}
+            showCaptions={showCaptions}
+            setShowCaptions={setShowCaptions}
+            autoSpeak={autoSpeak}
+            setAutoSpeak={setAutoSpeak}
+            liveListening={live && liveListening}
+            micLevel={micLevel}
+            playing={status.playing}
+          />
         </SafeAreaView>
       </Modal>
     );
@@ -737,24 +826,62 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               <Copy>Choose up to five pages in order, or paste a passage below.</Copy>
               <Text style={ui.label}>Page language</Text>
               <LanguagePicker page value={source} change={setSource} />
-              <Text style={ui.small}>{images.length} of 5 pages selected</Text>
+              <Text style={ui.small}>
+                {images.length} of 5 pages selected
+                {images.length > 0 ? ' · Tap a page to crop or rotate' : ''}
+              </Text>
               {images.length > 0 && (
-                <View style={[ui.row, { flexWrap: 'wrap' }]}>
-                  {images.map((uri, i) => (
-                    <View key={uri} style={reading.thumbnail}>
-                      <Image
-                        source={{ uri }}
-                        style={{ width: 86, height: 108, borderRadius: 12 }}
-                      />
-                      <TouchableOpacity
-                        accessibilityLabel={`Remove page ${i + 1}`}
-                        accessibilityRole="button"
-                        style={reading.removePage}
-                        onPress={() => setImages(images.filter((x) => x !== uri))}
+                <View style={[ui.row, { flexWrap: 'wrap', gap: 10 }]}>
+                  {images.map((item, i) => (
+                    <View key={item.id} style={reading.thumbnail}>
+                      <TactilePress
+                        accessibilityLabel={`Crop page ${i + 1}`}
+                        onPress={() =>
+                          setCropping({
+                            id: item.id,
+                            uri: item.originalUri,
+                            indexLabel: `Crop page ${i + 1}`,
+                          })
+                        }
+                        scaleTo={0.96}
+                        style={{ position: 'relative' }}
                       >
-                        <Text style={ui.small}>{i + 1}</Text>
-                        <X color={c.ink} size={18} />
-                      </TouchableOpacity>
+                        <Image
+                          source={{ uri: item.uri }}
+                          style={{ width: 96, height: 118, borderRadius: 12 }}
+                        />
+                        {item.cropped && (
+                          <View style={reading.croppedBadge}>
+                            <Check size={10} color={c.paper} strokeWidth={3} />
+                            <Text style={reading.croppedText}>Cropped</Text>
+                          </View>
+                        )}
+                      </TactilePress>
+                      <View style={reading.thumbActions}>
+                        <TouchableOpacity
+                          accessibilityLabel={`Crop page ${i + 1}`}
+                          accessibilityRole="button"
+                          style={reading.thumbBtn}
+                          onPress={() =>
+                            setCropping({
+                              id: item.id,
+                              uri: item.originalUri,
+                              indexLabel: `Crop page ${i + 1}`,
+                            })
+                          }
+                        >
+                          <Crop color={c.forest} size={15} />
+                        </TouchableOpacity>
+                        <Text style={[ui.small, { fontSize: 13 }]}>{i + 1}</Text>
+                        <TouchableOpacity
+                          accessibilityLabel={`Remove page ${i + 1}`}
+                          accessibilityRole="button"
+                          style={reading.thumbBtn}
+                          onPress={() => setImages(images.filter((x) => x.id !== item.id))}
+                        >
+                          <X color="#903E32" size={16} />
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   ))}
                 </View>
@@ -784,7 +911,24 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   onPress={() => run('Reading pages', () => upload(false))}
                 />
               )}
-              <Text style={ui.label}>Passage text</Text>
+              <View style={[ui.row, { justifyContent: 'space-between' }]}>
+                <Text style={ui.label}>Passage text</Text>
+                {!!passage.trim() && (
+                  <View style={[ui.row, { gap: 8 }]}>
+                    <Text style={[ui.small, { fontSize: 12 }]}>
+                      {passage.trim().split(/\s+/).length} words
+                    </Text>
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear passage text"
+                      onPress={() => setPassage('')}
+                      style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, backgroundColor: c.mist }}
+                    >
+                      <Text style={[ui.small, { fontSize: 12, color: c.forest }]}>Clear</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
               <Field
                 multiline
                 editable={!busy}
@@ -833,25 +977,39 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               </View>
               {!clip && (
                 <View style={[reading.voiceArea, compact && { paddingVertical: 8, gap: 5 }]}>
-                  <TouchableOpacity
-                    accessibilityRole="button"
-                    accessibilityLabel={recording ? 'Stop recording' : 'Record a thought'}
-                    onPress={() => run('Microphone', record)}
+                  <View
                     style={{
-                      backgroundColor: recording ? '#904333' : c.forest,
-                      width: compact ? 72 : 84,
-                      height: compact ? 72 : 84,
-                      borderRadius: 42,
-                      justifyContent: 'center',
+                      width: compact ? 76 : 88,
+                      height: compact ? 76 : 88,
                       alignItems: 'center',
+                      justifyContent: 'center',
                     }}
                   >
-                    {recording ? (
-                      <Square size={35} fill={c.paper} color={c.paper} />
-                    ) : (
-                      <Mic size={49} color={c.paper} strokeWidth={1.7} />
-                    )}
-                  </TouchableOpacity>
+                    <PulseRings
+                      active={recording}
+                      color="#904333"
+                      size={compact ? 72 : 84}
+                    />
+                    <TactilePress
+                      accessibilityLabel={recording ? 'Stop recording' : 'Record a thought'}
+                      onPress={() => run('Microphone', record)}
+                      scaleTo={0.93}
+                      style={{
+                        backgroundColor: recording ? '#904333' : c.forest,
+                        width: compact ? 72 : 84,
+                        height: compact ? 72 : 84,
+                        borderRadius: 42,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                      }}
+                    >
+                      {recording ? (
+                        <Square size={32} fill={c.paper} color={c.paper} />
+                      ) : (
+                        <Mic size={46} color={c.paper} strokeWidth={1.7} />
+                      )}
+                    </TactilePress>
+                  </View>
                   <Text style={ui.label}>
                     {recording
                       ? 'Stop · 00:' + String(Math.floor(durationMillis / 1000)).padStart(2, '0')
@@ -901,10 +1059,32 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                     value={chapter}
                     onChangeText={setChapter}
                   />
-                  <View style={[ui.row, { flexWrap: 'wrap' }]}>
-                    {chapters.map((c) => (
-                      <Button key={c} title={c} light onPress={() => setChapter(c)} />
-                    ))}
+                  <View style={[ui.row, { flexWrap: 'wrap', gap: 8 }]}>
+                    {chapters.map((name) => {
+                      const active = chapter.trim() === name;
+                      return (
+                        <TactilePress
+                          key={name}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: active }}
+                          onPress={() => setChapter(name)}
+                          style={[
+                            reading.chapterChip,
+                            active && { backgroundColor: c.forest, borderColor: c.forest },
+                          ]}
+                        >
+                          {active && <Check size={14} color={c.paper} strokeWidth={2.5} />}
+                          <Text
+                            style={[
+                              ui.label,
+                              { fontSize: 14, color: active ? c.paper : c.ink },
+                            ]}
+                          >
+                            {name}
+                          </Text>
+                        </TactilePress>
+                      );
+                    })}
                   </View>
                 </>
               )}
@@ -918,14 +1098,26 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                 value={note}
                 onChangeText={setNote}
               />
-              <Text
-                style={[
-                  ui.small,
-                  { textAlign: 'right', color: note.length > 800 ? '#904333' : c.secondary },
-                ]}
-              >
-                {note.length} / 800
-              </Text>
+              <View style={{ gap: 5 }}>
+                <AnimatedMeter
+                  progress={Math.min(1, note.length / 800)}
+                  height={5}
+                  trackColor={c.cream}
+                  color={note.length > 800 ? '#904333' : note.length > 680 ? c.amber : c.forest}
+                />
+                <Text
+                  style={[
+                    ui.small,
+                    {
+                      fontSize: 13,
+                      textAlign: 'right',
+                      color: note.length > 800 ? '#904333' : c.secondary,
+                    },
+                  ]}
+                >
+                  {note.length} / 800
+                </Text>
+              </View>
               <Button light title="Back to my thoughts" onPress={() => setStep('thought')} />
               <View style={[ui.panel, reading.passage]}>
                 <Text style={ui.label}>My original words</Text>
@@ -935,6 +1127,32 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
           )}
         </View>
       </Page>
+      {cropping && (
+        <ImageCropper
+          uri={cropping.uri}
+          title={cropping.indexLabel ?? 'Crop passage'}
+          subtitle="Trim margins and focus on the lines you want."
+          skipLabel={cropping.isNew ? 'Use full' : undefined}
+          onSkip={cropping.isNew ? () => setCropping(null) : undefined}
+          onCancel={() => {
+            if (cropping.isNew && cropping.id) {
+              setImages((prev) => prev.filter((item) => item.id !== cropping.id));
+            }
+            setCropping(null);
+          }}
+          onApply={(croppedUri) => {
+            files.current.add(croppedUri);
+            if (cropping.id) {
+              setImages((prev) =>
+                prev.map((item) =>
+                  item.id === cropping.id ? { ...item, uri: croppedUri, cropped: true } : item,
+                ),
+              );
+            }
+            setCropping(null);
+          }}
+        />
+      )}
     </Modal>
   );
 }
@@ -942,15 +1160,22 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
 function Bubble({
   text,
   reader = false,
+  thinking = false,
   play,
 }: {
   text: string;
   reader?: boolean;
+  thinking?: boolean;
   play?: () => void;
 }) {
   return (
     <Animated.View
-      entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)}
+      entering={(reader ? FadeInRight : FadeInLeft)
+        .duration(230)
+        .springify()
+        .damping(20)
+        .stiffness(240)
+        .reduceMotion(ReduceMotion.System)}
       style={[
         ui.panel,
         {
@@ -980,19 +1205,27 @@ function Bubble({
           </TouchableOpacity>
         )}
       </View>
-      <Text selectable style={[ui.body, { color: reader ? c.paper : c.ink }]}>
-        {text}
-      </Text>
+      {thinking ? (
+        <TypingDots color={c.forest} />
+      ) : (
+        <Text selectable style={[ui.body, { color: reader ? c.paper : c.ink }]}>
+          {text}
+        </Text>
+      )}
     </Animated.View>
   );
 }
 
 function Busy({ label }: { label: string }) {
   return (
-    <View accessibilityLiveRegion="polite" style={[ui.row, reading.busy]}>
+    <Animated.View
+      entering={FadeInDown.duration(180).reduceMotion(ReduceMotion.System)}
+      accessibilityLiveRegion="polite"
+      style={[ui.row, reading.busy]}
+    >
       <ActivityIndicator color={c.forest} />
       <Text style={[ui.small, { flex: 1 }]}>{label}…</Text>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -1006,12 +1239,12 @@ function Progress({ guided, step }: { guided: boolean; step: 'pages' | 'thought'
     >
       {steps.map((label, index) => (
         <View key={label} style={{ flex: 1, gap: 5 }}>
-          <View
-            style={{
-              height: 4,
-              borderRadius: 2,
-              backgroundColor: index <= active ? c.forest : c.mist,
-            }}
+          <AnimatedMeter
+            progress={index <= active ? 1 : 0}
+            height={5}
+            radius={3}
+            color={c.forest}
+            trackColor={c.mist}
           />
           <Text style={[ui.small, { color: index === active ? c.ink : c.secondary }]}>{label}</Text>
         </View>
@@ -1054,13 +1287,56 @@ const reading = StyleSheet.create({
   },
   secondaryAction: { alignItems: 'center', justifyContent: 'center', minHeight: 48, padding: 8 },
   book: { borderWidth: 1, borderColor: c.cream, padding: 14 },
-  thumbnail: { backgroundColor: c.paper, borderRadius: 13, padding: 3 },
-  removePage: {
-    minHeight: 48,
-    paddingHorizontal: 9,
-    alignItems: 'center',
+  thumbnail: {
+    backgroundColor: c.paper,
+    borderRadius: 14,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: c.line,
+    gap: 2,
+  },
+  croppedBadge: {
+    position: 'absolute',
+    bottom: 6,
+    left: 6,
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#193C2FDD',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  croppedText: {
+    color: '#FFFCF4',
+    fontFamily: 'NunitoBold',
+    fontSize: 10,
+  },
+  thumbActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
+    paddingHorizontal: 2,
+    minHeight: 38,
+  },
+  thumbBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: c.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chapterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 40,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: c.mist,
+    borderWidth: 1,
+    borderColor: '#CBD8BE',
   },
   promptCard: { backgroundColor: c.mist, alignItems: 'flex-start' },
   voiceArea: {

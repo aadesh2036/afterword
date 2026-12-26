@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
-  Animated,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -15,11 +14,14 @@ import {
   type StyleProp,
   type ViewStyle,
   useWindowDimensions,
-  Easing,
 } from 'react-native';
+import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Palette } from 'lucide-react-native';
 import { theme } from '../constants/theme';
 import type { Book } from '../services/journal';
+import { BookCover } from './BookCover';
+import { TactilePress } from './Motion';
 
 export const palette = {
   ...theme.colors,
@@ -96,35 +98,15 @@ export function FadeIn({
   delay?: number;
   style?: StyleProp<ViewStyle>;
 }) {
-  const motion = useMotionEnabled();
-  const [progress] = useState(() => new Animated.Value(1));
-  useEffect(() => {
-    if (!motion) {
-      progress.setValue(1);
-      return;
-    }
-    progress.setValue(0);
-    const animation = Animated.timing(progress, {
-      toValue: 1,
-      duration: 300,
-      delay,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [motion, delay, progress]);
   return (
     <Animated.View
-      style={[
-        style,
-        {
-          opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [0.72, 1] }),
-          transform: [
-            { translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
-          ],
-        },
-      ]}
+      entering={FadeInDown.duration(260)
+        .delay(delay)
+        .springify()
+        .damping(22)
+        .stiffness(240)
+        .reduceMotion(ReduceMotion.System)}
+      style={style}
     >
       {children}
     </Animated.View>
@@ -160,7 +142,7 @@ export function Page({
             paddingBottom: width < 360 ? 16 : 24,
           }}
         >
-          <FadeIn
+          <View
             style={{
               flexGrow: 1,
               gap: width < 360 ? 12 : 16,
@@ -170,13 +152,14 @@ export function Page({
             }}
           >
             {children}
-          </FadeIn>
+          </View>
         </ScrollView>
         {footer}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
+
 export function Brand({ children }: { children?: ReactNode }) {
   return (
     <View style={[ui.row, { justifyContent: 'space-between', minHeight: 48 }]}>
@@ -191,6 +174,7 @@ export function Brand({ children }: { children?: ReactNode }) {
     </View>
   );
 }
+
 export function Heading({ children }: { children: ReactNode }) {
   return (
     <Text accessibilityRole="header" style={ui.title}>
@@ -198,9 +182,11 @@ export function Heading({ children }: { children: ReactNode }) {
     </Text>
   );
 }
+
 export function Copy({ children }: { children: ReactNode }) {
   return <Text style={ui.body}>{children}</Text>;
 }
+
 export function Field(props: TextInputProps) {
   return (
     <TextInput
@@ -215,6 +201,7 @@ export function Field(props: TextInputProps) {
     />
   );
 }
+
 export function Button({
   title,
   onPress,
@@ -228,100 +215,99 @@ export function Button({
   disabled?: boolean;
   icon?: ReactNode;
 }) {
-  const motion = useMotionEnabled();
-  const [scale] = useState(() => new Animated.Value(1));
-  const animate = (pressed: boolean) => {
-    if (!motion) return;
-    Animated.spring(scale, {
-      toValue: pressed ? 0.975 : 1,
-      speed: 35,
-      bounciness: 0,
-      useNativeDriver: true,
-    }).start();
-  };
   return (
-    <Animated.View style={{ flexShrink: 1, transform: [{ scale }] }}>
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !!disabled }}
-        disabled={disabled}
-        onPress={onPress}
-        onPressIn={() => animate(true)}
-        onPressOut={() => animate(false)}
-        activeOpacity={0.82}
+    <TactilePress
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      scaleTo={0.97}
+      style={[
+        ui.button,
+        light && { backgroundColor: c.mist },
+        disabled && { backgroundColor: '#D7D8CC' },
+      ]}
+    >
+      {icon}
+      <Text
         style={[
-          ui.button,
-          light && { backgroundColor: c.mist },
-          disabled && { backgroundColor: '#D7D8CC' },
+          ui.label,
+          {
+            textAlign: 'center',
+            flexShrink: 1,
+            color: disabled ? c.secondary : light ? c.ink : c.paper,
+          },
         ]}
       >
-        {icon}
-        <Text
-          style={[
-            ui.label,
-            {
-              textAlign: 'center',
-              flexShrink: 1,
-              color: disabled ? c.secondary : light ? c.ink : c.paper,
-            },
-          ]}
-        >
-          {title}
-        </Text>
-      </TouchableOpacity>
-    </Animated.View>
+        {title}
+      </Text>
+    </TactilePress>
   );
 }
+
 export function BookInfo({
   book,
   compact,
+  onEditCover,
+  animateCover = false,
   children,
 }: {
   book: Book;
   compact?: boolean;
+  onEditCover?: () => void;
+  animateCover?: boolean;
   children?: ReactNode;
 }) {
-  const width = compact ? 46 : 98;
-  return (
-    <View style={[ui.row, { gap: compact ? 12 : 18 }]}>
-      <View
-        accessible={false}
-        importantForAccessibility="no-hide-descendants"
-        style={{
-          width,
-          height: width * 1.42,
-          backgroundColor: '#FCF5E5',
-          borderRadius: 8,
-          elevation: 3,
-          overflow: 'hidden',
-          padding: compact ? 5 : 12,
-        }}
-      >
+  const width = compact ? 48 : 98;
+  const coverNode = (
+    <View style={{ position: 'relative' }}>
+      <BookCover
+        title={book.title}
+        author={book.author}
+        cover={book.cover}
+        width={width}
+        compact={compact}
+        animate={animateCover}
+      />
+      {onEditCover && (
         <View
+          pointerEvents="none"
           style={{
             position: 'absolute',
-            bottom: -width * 0.99,
-            right: -width * 0.56,
-            width: width * 1.5,
-            height: width * 1.5,
-            borderRadius: width,
-            backgroundColor: '#90A880',
+            right: -6,
+            bottom: -6,
+            width: 28,
+            height: 28,
+            borderRadius: 14,
+            backgroundColor: c.paper,
+            borderWidth: 1.5,
+            borderColor: '#D9D5C4',
+            alignItems: 'center',
+            justifyContent: 'center',
+            elevation: 3,
           }}
-        />
-        {!compact && (
-          <>
-            <Text numberOfLines={3} style={[ui.label, { fontSize: 16, lineHeight: 17 }]}>
-              {book.title}
-            </Text>
-            <Text
-              numberOfLines={2}
-              style={[ui.small, { fontSize: 10, lineHeight: 12, marginTop: 6 }]}
-            >
-              {book.author}
-            </Text>
-          </>
-        )}
-      </View>
+        >
+          <Palette size={14} color={c.forest} strokeWidth={2.2} />
+        </View>
+      )}
+    </View>
+  );
+
+  return (
+    <View style={[ui.row, { gap: compact ? 12 : 18 }]}>
+      {onEditCover ? (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={`Edit cover for ${book.title}`}
+          onPress={onEditCover}
+          hitSlop={6}
+          activeOpacity={0.8}
+        >
+          {coverNode}
+        </TouchableOpacity>
+      ) : (
+        coverNode
+      )}
       <View style={{ flex: 1, gap: 3 }}>
         <Text
           numberOfLines={3}

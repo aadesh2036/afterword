@@ -20,11 +20,20 @@ const session = new Schema({
 }, options);
 session.index({ owner: 1 });
 
+export const coverColors = ['sage', 'forest', 'terracotta', 'ochre', 'slate', 'plum', 'olive', 'ink'];
+export const coverPatterns = ['arc', 'stripe', 'frame', 'diamond', 'waves', 'plain'];
+const coverSchema = new Schema({
+  color: { type: String, enum: coverColors, default: 'sage' },
+  pattern: { type: String, enum: coverPatterns, default: 'arc' },
+  image: { type: String, maxlength: 90000 },
+}, { _id: false, strict: 'throw' });
+
 const book = new Schema({
   owner,
   organization: { type: String, enum: ['date', 'chapter'], default: 'date' },
   title: text(300, true),
   author: text(200),
+  cover: coverSchema,
   // Concurrent child creation and book deletion must contend on the parent.
   revision: { type: Number, default: 0, select: false },
 }, options);

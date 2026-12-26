@@ -313,3 +313,38 @@ test('live voice checks credentials, streams PCM and ends on the first final tra
   assert.deepEqual(events,[{event:'ready'},{event:'speech'},{event:'partial',text:'माझे'},{event:'final',text:'माझे मत'}]);
   assert.deepEqual(calls,['mr']);
 });
+
+test('books support customizable covers, editing and rejecting invalid cover images', async () => {
+  const fresh = request(createApp());
+  const a = await account('covers-a@example.com', fresh);
+  const b = await account('covers-b@example.com', fresh);
+  const sampleImage = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  const created = (await fresh.post('/books').set(a).send({
+    title: 'Meditations',
+    author: 'Marcus Aurelius',
+    cover: { color: 'terracotta', pattern: 'frame', image: sampleImage },
+  }).expect(201)).body;
+  assert.equal(created.cover.color, 'terracotta');
+  assert.equal(created.cover.pattern, 'frame');
+  assert.equal(created.cover.image, sampleImage);
+  // Ownership check on PATCH
+  await fresh.patch('/books/' + created._id).set(b).send({ cover: { color: 'ink' } }).expect(404);
+  // Reject invalid color and invalid image URI
+  await fresh.patch('/books/' + created._id).set(a).send({ cover: { color: 'neon' } }).expect(400);
+  await fresh.patch('/books/' + created._id).set(a).send({ cover: { image: 'https://evil.example/a.jpg' } }).expect(400);
+  // Edit cover color & pattern while preserving image
+  const updated = (await fresh.patch('/books/' + created._id).set(a).send({
+    title: 'Meditations (Hays)',
+    cover: { color: 'forest', pattern: 'diamond' },
+  }).expect(200)).body;
+  assert.equal(updated.title, 'Meditations (Hays)');
+  assert.equal(updated.cover.color, 'forest');
+  assert.equal(updated.cover.pattern, 'diamond');
+  assert.equal(updated.cover.image, sampleImage);
+  // Clear custom image cleanly
+  const cleared = (await fresh.patch('/books/' + created._id).set(a).send({
+    cover: { image: null },
+  }).expect(200)).body;
+  assert.equal(cleared.cover.image, undefined);
+  assert.equal(cleared.cover.color, 'forest');
+});

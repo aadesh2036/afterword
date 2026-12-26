@@ -5,11 +5,32 @@ import { File, Paths } from 'expo-file-system';
 import type { Language } from '../constants/languages';
 import { request } from '../services/journal';
 
+export type SpeechPace = 1 | 1.1 | 1.25;
+
+function applyOutput(target: { volume: number; muted: boolean }, volume: number, muted: boolean) {
+  try {
+    target.volume = muted ? 0 : volume;
+    target.muted = muted;
+  } catch {
+    /* Player not yet ready on platform. */
+  }
+}
+
 export function useSpeech(token: string) {
   const player = useAudioPlayer();
   const status = useAudioPlayerStatus(player);
-  const [pace, setPace] = useState(1.1);
+  const [pace, setPace] = useState<SpeechPace>(1.1);
+  const [volume, setVolumeState] = useState(0.9);
+  const [muted, setMutedState] = useState(false);
+  const [showCaptions, setShowCaptions] = useState(true);
+  const [autoSpeak, setAutoSpeak] = useState(true);
   const cache = useRef(new Map<string, File>());
+
+  // Keep native expo-audio player volume and mute flag synchronized.
+  useEffect(() => {
+    applyOutput(player, volume, muted);
+  }, [player, volume, muted]);
+
   useEffect(() => {
     const files = cache.current;
     return () => {
@@ -22,6 +43,16 @@ export function useSpeech(token: string) {
       }
     };
   }, []);
+
+  function setVolume(next: number) {
+    const clamped = Math.max(0, Math.min(1, next));
+    setVolumeState(clamped);
+    if (clamped > 0 && muted) setMutedState(false);
+  }
+
+  function setMuted(next: boolean) {
+    setMutedState(next);
+  }
 
   async function listen(
     message: string,
@@ -46,6 +77,7 @@ export function useSpeech(token: string) {
     }
     if (signal?.aborted) return;
     player.replace(file.uri);
+    applyOutput(player, volume, muted);
     if (!signal) return player.play();
 
     // Only resume listening on native playback completion or an explicit interrupt.
@@ -75,5 +107,20 @@ export function useSpeech(token: string) {
       }
     });
   }
-  return { player, status, listen, pace, setPace };
+
+  return {
+    player,
+    status,
+    listen,
+    pace,
+    setPace,
+    volume,
+    setVolume,
+    muted,
+    setMuted,
+    showCaptions,
+    setShowCaptions,
+    autoSpeak,
+    setAutoSpeak,
+  };
 }

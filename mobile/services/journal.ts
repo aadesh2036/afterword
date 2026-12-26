@@ -2,12 +2,14 @@ import { ReadingUpload } from './upload';
 import { apiFetch } from './api';
 
 import type { Language } from '../constants/languages';
-export type { Language };
+import type { BookCover } from '../constants/covers';
+export type { Language, BookCover };
 export type Book = {
   _id: string;
   title: string;
   author?: string;
   organization: 'date' | 'chapter';
+  cover?: BookCover;
 };
 export type Entry = {
   _id: string;
