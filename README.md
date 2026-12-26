@@ -42,6 +42,7 @@ afterword. helps readers understand difficult passages, reflect in their own wor
 
 - **Book journals & custom covers** — organize reading by chapter or date, search your library and entries, and personalize any book cover with 8 palettes, 6 geometric styles, or a cropped photo.
 - **Book suggestions (Discover)** — personalized book cards generated with **Sarvam 105B** + live **Open Library** web-search tool calling, using your journal metadata, reflections, genre/mood/length filters, and a short note — with verified links and one-tap **Add to library**.
+- **Difficult word library & flashcards** — a small floating bubble available across the app that looks up any word via **Token Factory `gemma4`** + **Mayura / Sarvam Translate** into 23 languages, with **shared cache-first lookup** to save credits, one-tap save, and 3D spaced flashcards.
 - **Read & understand** — scan up to five pages or paste a passage, crop and rotate photos in-app before extracting text, and discuss interpretations with a contextual AI companion.
 - **Live conversation & sound mixer** — real-time captions, reactive 25-bar waveforms, one-tap mute, a volume/pace/mic-check mixer sheet, and auto-speak toggle. The AI closes naturally when understanding seems clear.
 - **Reflect** — turn your voice or written thoughts into an editable, personal journal entry with live length progress and radiating record feedback.
@@ -134,6 +135,8 @@ Send JSON. All private routes require `Authorization: Bearer <token>`. The mobil
 | POST or GET /books | Create by title, optional author and optional cover (`color`, `pattern`, `image`), or list owned books. Creation selects the book. |
 | PATCH /books/:book | Edit an owned book's title, author, organization, or cover (`color`, `pattern`, `image` or `null` to clear). |
 | POST /reading/suggestions | Recommend books from owner library metadata, reflections, filters, and a short prompt via `sarvam-105b` + Open Library `search_books` tool calling. |
+| POST /reading/words/lookup | Cache-first word lookup via `gemma4` + `mayura:v1` / `sarvam-translate:v1` across 23 languages. Reuses cached base meanings and full translations to save credits. |
+| GET, POST /words · PATCH, DELETE /words/:word | Manage the reader's Difficult Word Library and spaced flashcard mastery (`again` / `got_it`). |
 | DELETE /books/:book | Atomically delete the owned book, its items and its active selection. |
 | POST or GET /books/:book/items | Create or list items. Reuse a client-generated UUID per logical save. The first save wins. |
 | GET, PUT or DELETE /books/:book/items/:item | Read, replace content or delete. Send the current `__v` as `version` on PUT. Stale writes return 409. Editing clears generated prompts and review progress. |

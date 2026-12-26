@@ -73,11 +73,50 @@ item.index({ owner: 1, book: 1, _id: -1 });
 item.index({ owner: 1, book: 1, kind: 1, _id: -1 });
 item.index({ owner: 1, book: 1, dueOn: 1 });
 
+// Shared cache of Gemma + Sarvam Translate lookups keyed by normalized word & target language to save credits.
+const wordCache = new Schema({
+  normalizedWord: { type: String, required: true, trim: true, lowercase: true, maxlength: 120 },
+  targetLanguage: { type: String, enum: Object.keys(languages), required: true },
+  word: text(120, true),
+  sourceLanguage: text(35, true),
+  partOfSpeech: text(60),
+  baseMeaning: text(600, true),
+  baseExample: text(600),
+  meaning: text(1000, true),
+  example: text(1000),
+  translationModel: text(40),
+  hits: { type: Number, default: 1, min: 1 },
+}, options);
+wordCache.index({ normalizedWord: 1, targetLanguage: 1 }, { unique: true });
+
+// Reader-specific difficult word library for flashcards & spaced vocabulary review.
+const wordEntry = new Schema({
+  owner,
+  book: { type: Schema.Types.ObjectId, ref: 'Book', default: null },
+  normalizedWord: { type: String, required: true, trim: true, lowercase: true, maxlength: 120 },
+  word: text(120, true),
+  sourceLanguage: text(35, true),
+  targetLanguage: { type: String, enum: Object.keys(languages), required: true },
+  partOfSpeech: text(60),
+  baseMeaning: text(600, true),
+  baseExample: text(600),
+  meaning: text(1000, true),
+  example: text(1000),
+  stage: { type: Number, min: 0, max: 3, default: 0 },
+  dueOn: { type: String, default: null, match: /^\d{4}-\d{2}-\d{2}$/ },
+  lastReviewedAt: { type: Date, default: null },
+}, options);
+wordEntry.index({ owner: 1, normalizedWord: 1, targetLanguage: 1 }, { unique: true });
+wordEntry.index({ owner: 1, _id: -1 });
+wordEntry.index({ owner: 1, stage: 1, dueOn: 1 });
+
 export const Reader = model('Reader', reader);
 export const Session = model('Session', session);
 export const Book = model('Book', book);
 export const Item = model('Item', item);
+export const WordCache = model('WordCache', wordCache);
+export const WordEntry = model('WordEntry', wordEntry);
 
 export async function ensureIndexes() {
-  await Promise.all([Reader, Session, Book, Item].map(m => m.createIndexes()));
+  await Promise.all([Reader, Session, Book, Item, WordCache, WordEntry].map(m => m.createIndexes()));
 }

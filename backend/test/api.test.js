@@ -485,3 +485,107 @@ test('book suggestions use owner metadata, sarvam-105b search_books tool loop, d
   assert.equal(direct.webSearchUsed, false);
   assert.deepEqual(direct.suggestions.map((s) => s.title), ['Four Thousand Weeks']);
 });
+
+test('word lookup uses gemma4 + mayura/sarvam-translate with cache-first credit saving and flashcard library', async (t) => {
+  const fresh = request(createApp());
+  const a = await account('vocab-a@example.com', fresh);
+  const b = await account('vocab-b@example.com', fresh);
+  const prevKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = 'mock';
+  t.after(() => {
+    if (prevKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = prevKey;
+  });
+
+  const apiCalls = [];
+  t.mock.method(global, 'fetch', async (url, options) => {
+    const body = JSON.parse(options.body);
+    apiCalls.push({ url: String(url), body });
+    if (String(url).endsWith('/v2/chat/completions')) {
+      assert.equal(body.model, 'gemma4');
+      return Response.json({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              word: 'ephemeral',
+              sourceLanguage: 'en',
+              partOfSpeech: 'adjective',
+              meaning: 'Lasting for a very short time.',
+              example: 'The sunset was ephemeral.',
+            }),
+          },
+        }],
+      });
+    }
+    if (String(url).endsWith('/translate')) {
+      return Response.json({
+        translated_text: body.target_language_code === 'ur-IN' ? 'بہت کم وقت کے لیے۔' : 'बहुत कम समय के लिए।',
+        source_language_code: 'en-IN',
+      });
+    }
+    throw new Error('Unexpected fetch: ' + url);
+  });
+
+  // 1. First lookup (hi) hits gemma4 (1) + mayura:v1 (2)
+  const first = (await fresh.post('/reading/words/lookup').set(a).send({
+    word: 'Ephemeral',
+    targetLanguage: 'hi',
+  }).expect(200)).body;
+  assert.equal(first.cached, false);
+  assert.equal(first.translationModel, 'mayura:v1');
+  assert.equal(first.meaning, 'बहुत कम समय के लिए।');
+  assert.equal(first.baseMeaning, 'Lasting for a very short time.');
+  assert.equal(apiCalls.filter((c) => c.url.endsWith('/chat/completions')).length, 1);
+  assert.equal(apiCalls.filter((c) => c.url.endsWith('/translate')).length, 2);
+
+  // 2. Second lookup (case/space insensitive, even by another user!) hits WordCache with ZERO API calls
+  const countBefore = apiCalls.length;
+  const cached = (await fresh.post('/reading/words/lookup').set(b).send({
+    word: '  ephemeral  ',
+    targetLanguage: 'hi',
+  }).expect(200)).body;
+  assert.equal(cached.cached, true);
+  assert.equal(apiCalls.length, countBefore);
+
+  // 3. Different target language (ur) reuses cached Gemma base meaning (NO new gemma4 call!) and selects sarvam-translate:v1
+  const urRes = (await fresh.post('/reading/words/lookup').set(a).send({
+    word: 'ephemeral',
+    targetLanguage: 'ur',
+  }).expect(200)).body;
+  assert.equal(urRes.cached, false);
+  assert.equal(urRes.translationModel, 'sarvam-translate:v1');
+  assert.equal(apiCalls.filter((c) => c.url.endsWith('/chat/completions')).length, 1);
+  assert.equal(apiCalls.at(-1).body.model, 'sarvam-translate:v1');
+
+  // 4. Save to user A's Difficult Word Library (idempotent) & test isolation + flashcard rating + delete
+  const saved = (await fresh.post('/words').set(a).send({
+    word: first.word,
+    sourceLanguage: first.sourceLanguage,
+    targetLanguage: first.targetLanguage,
+    partOfSpeech: first.partOfSpeech,
+    baseMeaning: first.baseMeaning,
+    baseExample: first.baseExample,
+    meaning: first.meaning,
+    example: first.example,
+  }).expect(201)).body;
+  const dup = (await fresh.post('/words').set(a).send({
+    word: 'EPHEMERAL',
+    targetLanguage: 'hi',
+    baseMeaning: first.baseMeaning,
+    meaning: first.meaning,
+  }).expect(200)).body;
+  assert.equal(dup._id, saved._id);
+
+  assert.equal((await fresh.get('/words').set(b).expect(200)).body.length, 0);
+  const searched = (await fresh.get('/words?q=ephem').set(a).expect(200)).body;
+  assert.equal(searched.length, 1);
+
+  const gotIt = (await fresh.patch('/words/' + saved._id).set(a).send({ rating: 'got_it' }).expect(200)).body;
+  assert.equal(gotIt.stage, 1);
+  const again = (await fresh.patch('/words/' + saved._id).set(a).send({ rating: 'again' }).expect(200)).body;
+  assert.equal(again.stage, 0);
+
+  await fresh.delete('/words/' + saved._id).set(b).expect(404);
+  await fresh.delete('/words/' + saved._id).set(a).expect(204);
+  assert.equal((await fresh.get('/words').set(a).expect(200)).body.length, 0);
+});

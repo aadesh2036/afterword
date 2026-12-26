@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 
 import { languages, speakers } from './languages.js';
 import { generateBookSuggestions } from './suggestions.js';
+import { lookupWord } from './vocab.js';
 
 const language = z.enum(Object.keys(languages));
 const text = (limit) => z.string().trim().min(1).max(limit);
@@ -272,6 +273,7 @@ export function readingRoutes() {
   router.post('/speak', limit(), handle(speak));
   router.post('/discuss', limit(), handle(discuss));
   router.post('/suggestions', limit(), handle(generateBookSuggestions));
+  router.post('/words/lookup', limit(), handle(lookupWord));
   router.use((err, req, res, next) => {
     if (err instanceof multer.MulterError)
       return res.status(400).json({ error: 'Upload up to five pages, 4 MB each.' });

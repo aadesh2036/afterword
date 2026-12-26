@@ -1,5 +1,6 @@
 import { languages } from './languages.js';
 import { readingRoutes } from './reading.js';
+import { wordLibraryRoutes } from './vocab.js';
 import express from 'express';
 import { BlockList } from 'node:net';
 import helmet from 'helmet';
@@ -85,6 +86,7 @@ export function createApp({ production = false, allowLanHttp = false } = {}) {
   app.use('/auth', authRoutes());
   app.use(authenticate);
   app.use('/reading', readingRoutes());
+  app.use('/words', wordLibraryRoutes());
 
   app.get('/me', async (req, res) => {
     res.json(await Reader.findById(req.owner).select('email language currentBook'));

@@ -13,6 +13,8 @@ import {
 } from '../components/LibraryViews';
 import { BookSuggestions } from '../components/BookSuggestions';
 import { CoverEditor } from '../components/CoverEditor';
+import { WordBubble } from '../components/WordBubble';
+import { WordLibrary } from '../components/WordLibrary';
 import { TactilePress, ToastBanner } from '../components/Motion';
 import { AuthView } from '../components/AuthView';
 import { Welcome } from '../components/Welcome';
@@ -26,21 +28,30 @@ import {
   type BookSuggestion,
   type Entry,
   type Reader,
+  type WordEntry,
 } from '../services/journal';
 
 const key = 'afterword.session';
-type Library = { token: string; books: Book[]; reader: Reader; book?: Book; entries: Entry[] };
+type Library = {
+  token: string;
+  books: Book[];
+  reader: Reader;
+  book?: Book;
+  entries: Entry[];
+  words: WordEntry[];
+};
 
 async function library(token: string): Promise<Library> {
-  const [reader, books] = await Promise.all([
+  const [reader, books, words] = await Promise.all([
     request<Reader>('/me', token),
     list<Book>('/books', token),
+    request<WordEntry[]>('/words', token).catch(() => []),
   ]);
   const book = books.find((b) => b._id === reader.currentBook) ?? books[0];
   const entries = book
     ? await list<Entry>('/books/' + book._id + '/items?kind=reflection', token)
     : [];
-  return { token, reader, books, book, entries };
+  return { token, reader, books, book, entries, words };
 }
 
 export default function Home() {
@@ -55,6 +66,7 @@ export default function Home() {
   const [profile, setProfile] = useState(false);
   const [editingBook, setEditingBook] = useState<Book>();
   const [discoverOpen, setDiscoverOpen] = useState(false);
+  const [wordLibOpen, setWordLibOpen] = useState(false);
   const [savingCover, setSavingCover] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -400,6 +412,31 @@ export default function Home() {
         color={c.forest}
         textColor={c.paper}
         icon={<Check size={16} color={c.sage} strokeWidth={2.5} />}
+      />
+      {!profile && !creating && (
+        <WordBubble
+          token={data.token}
+          defaultLanguage={data.reader.language}
+          currentBookId={book?._id}
+          words={data.words}
+          bottomOffset={82}
+          onWordSaved={(entry) => {
+            setData((prev) =>
+              prev
+                ? { ...prev, words: [entry, ...prev.words.filter((w) => w._id !== entry._id)] }
+                : prev,
+            );
+            showToast(`Saved “${entry.word}”`);
+          }}
+          onOpenLibrary={() => setWordLibOpen(true)}
+        />
+      )}
+      <WordLibrary
+        visible={wordLibOpen}
+        token={data.token}
+        words={data.words}
+        onClose={() => setWordLibOpen(false)}
+        onWordsChange={(next) => setData((prev) => (prev ? { ...prev, words: next } : prev))}
       />
     </View>
   );

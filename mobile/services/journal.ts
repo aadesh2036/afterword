@@ -37,6 +37,38 @@ export type SuggestionsResponse = {
   basis: { bookCount: number; insightCount: number };
 };
 
+export type WordLookupResult = {
+  word: string;
+  normalizedWord: string;
+  sourceLanguage: string;
+  targetLanguage: Language;
+  partOfSpeech?: string;
+  baseMeaning: string;
+  baseExample?: string;
+  meaning: string;
+  example?: string;
+  translationModel?: string;
+  cached: boolean;
+  savedId: string | null;
+};
+
+export type WordEntry = {
+  _id: string;
+  book?: string | null;
+  normalizedWord: string;
+  word: string;
+  sourceLanguage: string;
+  targetLanguage: Language;
+  partOfSpeech?: string;
+  baseMeaning: string;
+  baseExample?: string;
+  meaning: string;
+  example?: string;
+  stage: number;
+  dueOn?: string | null;
+  createdAt: string;
+};
+
 export type Reader = { email: string; currentBook: string | null; language: Language };
 
 export class ApiError extends Error {
