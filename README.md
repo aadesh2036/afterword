@@ -41,6 +41,7 @@ afterword. helps readers understand difficult passages, reflect in their own wor
 ## Features
 
 - **Book journals & custom covers** — organize reading by chapter or date, search your library and entries, and personalize any book cover with 8 palettes, 6 geometric styles, or a cropped photo.
+- **Book suggestions (Discover)** — personalized book cards generated with **Sarvam 105B** + live **Open Library** web-search tool calling, using your journal metadata, reflections, genre/mood/length filters, and a short note — with verified links and one-tap **Add to library**.
 - **Read & understand** — scan up to five pages or paste a passage, crop and rotate photos in-app before extracting text, and discuss interpretations with a contextual AI companion.
 - **Live conversation & sound mixer** — real-time captions, reactive 25-bar waveforms, one-tap mute, a volume/pace/mic-check mixer sheet, and auto-speak toggle. The AI closes naturally when understanding seems clear.
 - **Reflect** — turn your voice or written thoughts into an editable, personal journal entry with live length progress and radiating record feedback.
@@ -132,6 +133,7 @@ Send JSON. All private routes require `Authorization: Bearer <token>`. The mobil
 | WS /reading/live/:language | One authenticated utterance per connection. Wait for ready, stream 16 kHz mono signed 16-bit PCM, then receive partial and final captions. |
 | POST or GET /books | Create by title, optional author and optional cover (`color`, `pattern`, `image`), or list owned books. Creation selects the book. |
 | PATCH /books/:book | Edit an owned book's title, author, organization, or cover (`color`, `pattern`, `image` or `null` to clear). |
+| POST /reading/suggestions | Recommend books from owner library metadata, reflections, filters, and a short prompt via `sarvam-105b` + Open Library `search_books` tool calling. |
 | DELETE /books/:book | Atomically delete the owned book, its items and its active selection. |
 | POST or GET /books/:book/items | Create or list items. Reuse a client-generated UUID per logical save. The first save wins. |
 | GET, PUT or DELETE /books/:book/items/:item | Read, replace content or delete. Send the current `__v` as `version` on PUT. Stale writes return 409. Editing clears generated prompts and review progress. |

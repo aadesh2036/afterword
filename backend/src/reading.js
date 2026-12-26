@@ -6,6 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { createHash } from 'node:crypto';
 
 import { languages, speakers } from './languages.js';
+import { generateBookSuggestions } from './suggestions.js';
 
 const language = z.enum(Object.keys(languages));
 const text = (limit) => z.string().trim().min(1).max(limit);
@@ -259,7 +260,7 @@ export function readingRoutes() {
       } catch (error) {
         if (res.headersSent) return res.end('{"error":"Reply interrupted. Please retry."}\n');
         if (error instanceof z.ZodError) return next(error);
-        if (error instanceof ProviderError) return res.status(502).json({ error: error.message });
+        if (error instanceof ProviderError || error.isProviderError) return res.status(502).json({ error: error.message });
         res
           .status(502)
           .json({ error: 'Sarvam could not complete this step. Retry or continue with text.' });
@@ -270,6 +271,7 @@ export function readingRoutes() {
   router.post('/transcribe', limit(), media.single('file'), handle(transcribe));
   router.post('/speak', limit(), handle(speak));
   router.post('/discuss', limit(), handle(discuss));
+  router.post('/suggestions', limit(), handle(generateBookSuggestions));
   router.use((err, req, res, next) => {
     if (err instanceof multer.MulterError)
       return res.status(400).json({ error: 'Upload up to five pages, 4 MB each.' });

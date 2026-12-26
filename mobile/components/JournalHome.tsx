@@ -172,6 +172,7 @@ export function Dashboard({
   start,
   editCover,
   openEntry,
+  discover,
 }: {
   book: Book;
   count: number;
@@ -180,6 +181,7 @@ export function Dashboard({
   start: (mode: 'direct' | 'guided') => void;
   editCover: () => void;
   openEntry: (entry: Entry) => void;
+  discover: () => void;
 }) {
   const { width, height } = useWindowDimensions();
   const compact = width < 360 || height < 680;
@@ -269,6 +271,21 @@ export function Dashboard({
           </TactilePress>
         </SectionRise>
       )}
+
+      <SectionRise delay={180}>
+        <TactilePress
+          accessibilityLabel="Discover book suggestions from your journal"
+          onPress={discover}
+          scaleTo={0.98}
+          style={styles.discoverPill}
+        >
+          <Sparkles size={17} color={c.forest} />
+          <Text style={[ui.label, { fontSize: 14, color: c.forest, flex: 1 }]}>
+            Discover your next read
+          </Text>
+          <ChevronRight size={17} color={c.forest} />
+        </TactilePress>
+      </SectionRise>
     </>
   );
 }
@@ -482,6 +499,15 @@ const styles = StyleSheet.create({
     gap: 6,
     borderWidth: 1,
     borderColor: '#E2DED0',
+  },
+  discoverPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    borderRadius: 16,
+    backgroundColor: c.mist,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   empty: { alignItems: 'stretch', gap: 16 },
   pager: {

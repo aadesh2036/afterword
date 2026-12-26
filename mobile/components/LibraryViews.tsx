@@ -13,6 +13,7 @@ import {
   NotebookText,
   Palette,
   Search,
+  Sparkles,
   UserRound,
   X,
 } from 'lucide-react-native';
@@ -28,12 +29,14 @@ export function LibraryShelf({
   add,
   choose,
   editBook,
+  discover,
 }: {
   books: Book[];
   current: Book;
   add: () => void;
   choose: (id: string) => void;
   editBook: (book: Book) => void;
+  discover: () => void;
 }) {
   const [query, setQuery] = useState('');
   const trimmed = query.trim().toLowerCase();
@@ -63,6 +66,24 @@ export function LibraryShelf({
           <Text style={[ui.label, { color: c.paper, fontSize: 14 }]}>Add</Text>
         </TactilePress>
       </View>
+
+      <TactilePress
+        accessibilityLabel="Discover personalized book suggestions"
+        onPress={discover}
+        scaleTo={0.98}
+        style={styles.discoverBanner}
+      >
+        <View style={styles.discoverIcon}>
+          <Sparkles color={c.paper} size={21} />
+        </View>
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text style={[ui.label, { color: c.paper, fontSize: 16 }]}>Discover your next read</Text>
+          <Text style={[ui.small, { color: c.mist, fontSize: 13 }]}>
+            Suggestions from your journals &amp; web search
+          </Text>
+        </View>
+        <ChevronRight color={c.sage} size={20} />
+      </TactilePress>
 
       {books.length >= 3 && (
         <View style={styles.searchWrap}>
@@ -530,6 +551,22 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: 14,
     backgroundColor: c.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  discoverBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 20,
+    backgroundColor: c.forest,
+    padding: 14,
+  },
+  discoverIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF1A',
     alignItems: 'center',
     justifyContent: 'center',
   },

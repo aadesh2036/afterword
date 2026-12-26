@@ -348,3 +348,140 @@ test('books support customizable covers, editing and rejecting invalid cover ima
   assert.equal(cleared.cover.image, undefined);
   assert.equal(cleared.cover.color, 'forest');
 });
+
+test('book suggestions use owner metadata, sarvam-105b search_books tool loop, deduplicate and verify URLs', async (t) => {
+  const fresh = request(createApp());
+  const a = await account('suggest-a@example.com', fresh);
+  const b = await account('suggest-b@example.com', fresh);
+  const prevKey = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = 'mock';
+  t.after(() => {
+    if (prevKey === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = prevKey;
+  });
+
+  // Seed user A and user B libraries so we can prove strict isolation
+  const bookA = (await fresh.post('/books').set(a).send({ title: 'Atomic Habits', author: 'James Clear' }).expect(201)).body;
+  await fresh.post('/books/' + bookA._id + '/items').set(a).send({
+    clientId: crypto.randomUUID(),
+    kind: 'reflection',
+    original: 'Small habits compound quietly.',
+    language: 'en',
+    approved: { language: 'en', note: 'Morning routines matter more than willpower.' },
+  }).expect(201);
+  await fresh.post('/books').set(b).send({ title: 'Private Secret Book', author: 'Other User' }).expect(201);
+
+  // Invalid filter rejected
+  await fresh.post('/reading/suggestions').set(a).send({ categories: ['InvalidGenre'] }).expect(400);
+
+  const sarvamCalls = [];
+  let searchCalls = 0;
+  let forceNoTool = false;
+  t.mock.method(global, 'fetch', async (url, options) => {
+    if (String(url).startsWith('https://openlibrary.org/search.json')) {
+      searchCalls++;
+      return Response.json({
+        docs: [
+          {
+            key: '/works/OL54785515W',
+            title: 'Four Thousand Weeks',
+            author_name: ['Oliver Burkeman'],
+            first_publish_year: 2021,
+            number_of_pages_median: 288,
+            subject: ['Time management', 'Philosophy'],
+          },
+        ],
+      });
+    }
+    assert.match(String(url), /\/v2\/chat\/completions$/);
+    const body = JSON.parse(options.body);
+    sarvamCalls.push(body);
+    // Round 1: Sarvam requests search_books tool call
+    if (!forceNoTool && sarvamCalls.length === 1) {
+      return Response.json({
+        choices: [{
+          message: {
+            role: 'assistant',
+            content: '',
+            tool_calls: [{
+              id: 'call-1',
+              type: 'function',
+              function: { name: 'search_books', arguments: JSON.stringify({ query: 'intentional living philosophy' }) },
+            }],
+          },
+        }],
+      });
+    }
+    // Round 2 (or direct fallback): Sarvam returns curated JSON book cards
+    return Response.json({
+      choices: [{
+        message: {
+          role: 'assistant',
+          content: '```json\n' + JSON.stringify({
+            suggestions: [
+              {
+                title: 'Atomic Habits',
+                author: 'James Clear',
+                category: 'Self-growth',
+                description: 'Duplicate should be filtered out.',
+                reason: 'Already owned.',
+              },
+              {
+                title: 'Make Time',
+                author: 'Jake Knapp',
+                category: 'Self-growth',
+                description: 'Practical daily tactics to focus on what truly matters.',
+                reason: 'Pairs with your note on morning routines.',
+                pages: '~304',
+                year: '2018',
+                sourceUrl: 'javascript:alert(1)',
+              },
+              {
+                title: 'Four Thousand Weeks',
+                author: 'Oliver Burkeman',
+                category: 'Philosophy',
+                description: 'A witty look at time management for mortals.',
+                reason: 'Deepens your reflection on intentional habits.',
+                sourceUrl: 'https://unverified.example/fake',
+              },
+            ],
+          }) + '\n```',
+        },
+      }],
+    });
+  });
+
+  // 1. Primary path with live search_books function tool loop
+  const res = (await fresh.post('/reading/suggestions').set(a).send({
+    categories: ['Philosophy', 'Self-growth'],
+    mood: 'Reflective',
+    length: 'medium',
+    query: 'Calm focus and daily rhythms',
+    count: 4,
+  }).expect(200)).body;
+
+  assert.equal(res.webSearchUsed, true);
+  assert.equal(searchCalls, 1);
+  assert.deepEqual(res.basis, { bookCount: 1, insightCount: 1 });
+  assert.equal(sarvamCalls[0].model, 'sarvam-105b');
+  assert.equal(sarvamCalls[0].tools?.[0]?.type, 'function');
+  assert.equal(sarvamCalls[0].tools?.[0]?.function?.name, 'search_books');
+  assert.match(sarvamCalls[0].messages[1].content, /Morning routines matter/);
+  assert.doesNotMatch(sarvamCalls[0].messages[1].content, /Private Secret Book/);
+  // Duplicate Atomic Habits stripped, unsafe javascript: URL stripped, Open Library verified URL wins
+  assert.deepEqual(res.suggestions.map((s) => s.title), ['Make Time', 'Four Thousand Weeks']);
+  assert.equal(res.suggestions[0].sourceUrl, undefined);
+  assert.equal(res.suggestions[1].sourceUrl, 'https://openlibrary.org/works/OL54785515W');
+  assert.equal(res.suggestions[1].pages, '288');
+  assert.equal(res.suggestions[1].year, '2021');
+  assert.ok(res.suggestions[1].cover?.color);
+
+  // 2. When model answers directly without calling search_books, webSearchUsed is honestly false
+  forceNoTool = true;
+  const direct = (await fresh.post('/reading/suggestions').set(a).send({
+    categories: ['Philosophy'],
+    excludeTitles: ['Make Time'],
+  }).expect(200)).body;
+  assert.equal(direct.webSearchUsed, false);
+  assert.deepEqual(direct.suggestions.map((s) => s.title), ['Four Thousand Weeks']);
+});

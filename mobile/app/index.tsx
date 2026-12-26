@@ -11,6 +11,7 @@ import {
   JournalEntries,
   LibraryShelf,
 } from '../components/LibraryViews';
+import { BookSuggestions } from '../components/BookSuggestions';
 import { CoverEditor } from '../components/CoverEditor';
 import { TactilePress, ToastBanner } from '../components/Motion';
 import { AuthView } from '../components/AuthView';
@@ -22,6 +23,7 @@ import {
   request,
   type Book,
   type BookCover,
+  type BookSuggestion,
   type Entry,
   type Reader,
 } from '../services/journal';
@@ -52,6 +54,7 @@ export default function Home() {
   const [welcome, setWelcome] = useState(true);
   const [profile, setProfile] = useState(false);
   const [editingBook, setEditingBook] = useState<Book>();
+  const [discoverOpen, setDiscoverOpen] = useState(false);
   const [savingCover, setSavingCover] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -184,6 +187,29 @@ export default function Home() {
     }
   }
 
+  async function addSuggestedBook(suggestion: BookSuggestion) {
+    if (!data) return;
+    const previousBookId = data.book?._id;
+    const created = await request<Book>('/books', data.token, {
+      title: suggestion.title,
+      author: suggestion.author || undefined,
+      organization: 'date',
+      cover: suggestion.cover ?? { color: 'sage', pattern: 'arc' },
+    });
+    // Preserve the reader's active book when adding a recommendation for later.
+    if (previousBookId) {
+      await request('/me', data.token, { currentBook: previousBookId }, 'PATCH').catch(() => {});
+    }
+    setData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        books: [created, ...prev.books.filter((b) => b._id !== created._id)],
+      };
+    });
+    showToast(`Added “${created.title}”`);
+  }
+
   function submit() {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
       Alert.alert('Check your email', 'Enter a valid email address.');
@@ -286,6 +312,7 @@ export default function Home() {
             start={setMode}
             editCover={() => setEditingBook(book)}
             openEntry={setSelected}
+            discover={() => setDiscoverOpen(true)}
           />
         ) : tab === 'Library' ? (
           <LibraryShelf
@@ -294,6 +321,7 @@ export default function Home() {
             add={() => setAdding(true)}
             choose={(id) => run(() => choose(id))}
             editBook={setEditingBook}
+            discover={() => setDiscoverOpen(true)}
           />
         ) : tab === 'Recall' ? (
           <>
@@ -356,6 +384,16 @@ export default function Home() {
             onSave={(patch) => void saveBookEdit(editingBook, patch)}
           />
         )}
+        <BookSuggestions
+          visible={discoverOpen}
+          token={data.token}
+          currentBook={book}
+          books={data.books}
+          entryCount={data.entries.length}
+          language={data.reader.language}
+          onClose={() => setDiscoverOpen(false)}
+          onAddBook={addSuggestedBook}
+        />
       </Page>
       <ToastBanner
         message={toast}

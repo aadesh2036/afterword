@@ -19,6 +19,24 @@ export type Entry = {
   createdAt: string;
   approved?: { note?: string };
 };
+export type BookSuggestion = {
+  title: string;
+  author: string;
+  category: string;
+  description: string;
+  reason: string;
+  pages?: string;
+  year?: string;
+  sourceUrl?: string;
+  cover?: BookCover;
+};
+
+export type SuggestionsResponse = {
+  suggestions: BookSuggestion[];
+  webSearchUsed: boolean;
+  basis: { bookCount: number; insightCount: number };
+};
+
 export type Reader = { email: string; currentBook: string | null; language: Language };
 
 export class ApiError extends Error {
