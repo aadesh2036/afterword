@@ -1,3 +1,4 @@
+import {PageGuide} from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useRef, useState } from 'react';
 import { Check, ImagePlus, Trash2, X } from 'lucide-react';
@@ -62,6 +63,7 @@ export function CoverEditorModal({
       <div className="animate-rise w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-[28px] bg-paper p-6 flex flex-col gap-5">
         <div className="flex items-center justify-between">
           <div>
+            <PageGuide page="cover"/>
             <h2 className="text-xl font-bold text-ink">
               {editDetails
                 ? t('Edit book & cover', 'किताब और कवर बदलें', 'पुस्तक आणि मुखपृष्ठ बदला')

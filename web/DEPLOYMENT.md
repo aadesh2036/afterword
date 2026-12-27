@@ -31,6 +31,10 @@ Reference for the live AWS deployment (`ap-south-1` / Mumbai). Never store API k
   - `afterword-api.service` — runs `node --env-file=.env src/server.js` on `127.0.0.1:3000`
   - `caddy.service` — Caddy reverse proxy (`/etc/caddy/Caddyfile`) serving automatic Let's Encrypt HTTPS for `13.204.79.251.nip.io` → `127.0.0.1:3000` (sets `X-Forwarded-Proto: https`)
 
+## Audio walkthroughs
+
+Keep `mp3` in the Amplify rewrite rule’s static file exceptions. Otherwise guide URLs return the app HTML with HTTP 200. After deploying, compare a live MP3 against the corresponding file in `web/dist/assets`.
+
 ## Common Operations
 
 ### SSH & Logs

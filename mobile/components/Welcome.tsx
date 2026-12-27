@@ -1,22 +1,21 @@
+import { Pip } from './Pip';
+import { PageGuide } from './PageGuide';
 import { useAppLanguage, AppLanguageButton } from '../i18n';
-import { useEffect, useState } from 'react';
-import { Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { useState } from 'react';
+import { Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
-  withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { ArrowRight, RefreshCw, UserRound } from 'lucide-react-native';
 import { Brand, Page, palette as c, ui } from './JournalUI';
-import { QuoteReveal, SectionRise, SPRING_TACTILE, TactilePress, useSafeMotion } from './Motion';
+import { QuoteReveal, SectionRise, TactilePress, useSafeMotion } from './Motion';
 
 // Original short prompts, available offline without a model or network call.
 export function Welcome({ continueReading }: { continueReading: (signup: boolean) => void }) {
-  const { t } = useAppLanguage();
+  const { t, locale } = useAppLanguage();
   const { width, height } = useWindowDimensions();
   const compact = height < 710;
   const mascotSize = Math.min(width - 52, height * (compact ? 0.28 : 0.36), 380);
@@ -77,52 +76,11 @@ export function Welcome({ continueReading }: { continueReading: (signup: boolean
   const [quoteIndex, setQuoteIndex] = useState(() => Math.floor(Math.random() * quotes.length));
   const motion = useSafeMotion();
 
-  const floatY = useSharedValue(0);
-  const tilt = useSharedValue(-1.2);
-  const wiggle = useSharedValue(0);
   const spin = useSharedValue(0);
-
-  useEffect(() => {
-    if (!motion) {
-      floatY.value = 0;
-      tilt.value = 0;
-      return;
-    }
-    floatY.value = withRepeat(
-      withSequence(
-        withTiming(-5, { duration: 1950, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0, { duration: 1950, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
-    );
-    tilt.value = withRepeat(
-      withSequence(
-        withTiming(1.4, { duration: 2200, easing: Easing.inOut(Easing.sin) }),
-        withTiming(-1.2, { duration: 2200, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
-    );
-  }, [floatY, motion, tilt]);
-
-  const pipStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: floatY.value }, { rotate: `${tilt.value + wiggle.value}deg` }],
-  }));
 
   const spinStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${spin.value}deg` }],
   }));
-
-  function nudgePip() {
-    if (!motion) return;
-    wiggle.value = withSequence(
-      withTiming(-7, { duration: 75 }),
-      withTiming(7, { duration: 95 }),
-      withTiming(-4, { duration: 85 }),
-      withSpring(0, SPRING_TACTILE),
-    );
-  }
 
   function nextQuote() {
     if (motion) {
@@ -159,6 +117,9 @@ export function Welcome({ continueReading }: { continueReading: (signup: boolean
           </Text>
         </TactilePress>
       </Brand>
+      <View style={{ alignSelf: 'flex-end' }}>
+        <PageGuide page="welcome" />
+      </View>
       <View
         style={{
           flexGrow: 1,
@@ -167,20 +128,7 @@ export function Welcome({ continueReading }: { continueReading: (signup: boolean
           gap: compact ? 10 : 18,
         }}
       >
-        <Pressable
-          style={{ alignSelf: 'center', mixBlendMode: 'multiply' }}
-          onPress={nudgePip}
-          accessibilityRole="imagebutton"
-          accessibilityLabel="Pip the reading owl. Tap to say hello."
-        >
-          <Animated.View style={pipStyle}>
-            <Image
-              source={require('../assets/images/reading-nook.jpg')}
-              resizeMode="contain"
-              style={{ width: mascotSize, height: mascotSize * 0.8 }}
-            />
-          </Animated.View>
-        </Pressable>
+        <Pip locale={locale} size={Math.max(110, mascotSize * 0.8 - 38)} />
         <SectionRise delay={60} style={{ gap: 12 }}>
           <Text
             accessibilityRole="header"

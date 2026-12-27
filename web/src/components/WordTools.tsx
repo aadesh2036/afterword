@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
@@ -175,6 +176,7 @@ export function WordBubble({
               </button>
             </div>
 
+            <PageGuide page="word" />
             <form onSubmit={search} className="flex gap-2">
               <input
                 autoFocus
@@ -380,6 +382,7 @@ export function WordLibraryModal({
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div>
+            <PageGuide page={mode === 'list' ? 'words' : 'cards'} />
             <h2 className="text-xl font-bold text-ink">
               {t('Word library', 'शब्द संग्रह', 'शब्दसंग्रह')}
             </h2>

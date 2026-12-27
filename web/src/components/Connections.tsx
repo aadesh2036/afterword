@@ -1,3 +1,4 @@
+import {PageGuide} from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
 import { request, type Entry } from '../lib/api';
@@ -89,6 +90,7 @@ export function Connections({ token }: { token: string }) {
   if (!feed && !error) return null;
   return (
     <section className="mt-8 space-y-3">
+      <PageGuide page="connections"/>
       <h2 className="text-2xl flex items-center gap-3">
         <Link2 size={23} />
         {t('Connections', 'विचारों के बीच संबंध', 'विचारांचे धागे')}

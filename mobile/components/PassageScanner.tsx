@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -151,7 +152,8 @@ export function PassageScanner({ back: backRef, token, language, close, start }:
         <SafeAreaView style={{ flex: 1, backgroundColor: '#101D18' }}>
           <View style={[ui.row, { padding: 16 }]}>
             {backButton}
-            <Text style={[ui.title, { fontSize: 22, color: c.paper }]}>
+            <PageGuide page="camera" />
+            <Text style={[ui.title, { fontSize: 22, flex: 1, color: c.paper }]}>
               {t('Scan a passage', 'अंश स्कैन करें', 'उतारा स्कॅन करा')}
             </Text>
           </View>
@@ -261,7 +263,22 @@ export function PassageScanner({ back: backRef, token, language, close, start }:
         />
       ) : (
         <Page>
-          {backButton}
+          <View style={[ui.row, { justifyContent: 'space-between' }]}>
+            {backButton}
+            {stage !== 'reading' && (
+              <PageGuide
+                page={
+                  stage === 'retry'
+                    ? 'retry'
+                    : stage === 'paste'
+                      ? 'paste'
+                      : stage === 'language'
+                        ? 'language'
+                        : 'camera'
+                }
+              />
+            )}
+          </View>
           {stage === 'reading' ? (
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 }}>
               <ActivityIndicator color={c.forest} size="large" />

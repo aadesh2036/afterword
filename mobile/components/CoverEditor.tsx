@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
@@ -178,6 +179,7 @@ export function CoverEditor({
           {/* Sheet handle + header */}
           <View style={styles.handle} />
           <View style={ui.row}>
+            <PageGuide page="cover" />
             <View style={{ flex: 1 }}>
               <Text accessibilityRole="header" style={styles.sheetTitle}>
                 {editDetails

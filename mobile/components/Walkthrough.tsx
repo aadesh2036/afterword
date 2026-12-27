@@ -119,7 +119,7 @@ export function TourControls() {
     </View>
   );
 }
-function Narration({ audio }: { audio: number }) {
+export function Narration({ audio }: { audio: number }) {
   const { t } = useAppLanguage();
   const player = useAudioPlayer(audio);
   const status = useAudioPlayerStatus(player);

@@ -1,3 +1,4 @@
+import { redeemTicket } from './dictationTicket.js';
 import { WebSocket, WebSocketServer } from 'ws';
 import { allowTransport } from './app.js';
 import { findSession } from './auth.js';
@@ -6,7 +7,7 @@ import { languages } from './languages.js';
 function connectSpeech(language, dictate) {
   const params = new URLSearchParams({
     model: dictate ? 'dictate-v1' : 'saaras:v4',
-    language_code: (language === 'od' ? 'or' : language) + '-IN',
+    language_code: language === 'auto' ? 'auto' : (language === 'od' ? 'or' : language) + '-IN',
     stream_type: 'fast',
     ...(!dictate && { mode: 'transcribe' }),
     encoding: 'linear16',
@@ -36,10 +37,13 @@ export function attachLiveVoice(server, options = {}, connect = connectSpeech) {
     socket.on('error', () => socket.destroy());
     try {
       if (!allowTransport(req, options)) return reject('403 Forbidden');
-      const [, route, lang] = /^\/reading\/(live|dictate)\/([a-z]{2,3})$/.exec(req.url) ?? [];
+      const [, route, lang] = /^\/reading\/(live|dictate)\/([a-z]{2,3}|auto)$/.exec(req.url) ?? [];
       const dictate = route === 'dictate';
-      if (!Object.hasOwn(languages, lang)) return reject('404 Not Found');
-      const session = await findSession(req.headers.authorization);
+      if (!(dictate && lang === 'auto') && !Object.hasOwn(languages, lang))
+        return reject('404 Not Found');
+      const session = dictate && !req.headers.authorization
+        ? await redeemTicket(req.headers["sec-websocket-protocol"])
+        : await findSession(req.headers.authorization);
       if (!session) return reject('401 Unauthorized');
       if (!process.env.SARVAM_API_KEY) return reject('503 Service Unavailable');
       const owner = String(session.owner);
@@ -108,7 +112,7 @@ function relay(client, upstream, dictate) {
   upstream.on('message', (data) => {
     if (client.readyState !== WebSocket.OPEN) return;
     try {
-      const { event, text, utterance_idx: index } = JSON.parse(data);
+      const { event, text, utterance_idx: index, language_code } = JSON.parse(data);
       if (dictate && event === 'session.end') {
         client.send(JSON.stringify({ event: 'done' }));
         return finish(1000, 'Dictation complete');
@@ -117,11 +121,14 @@ function relay(client, upstream, dictate) {
         dictate &&
         ['transcript.partial', 'transcript.final', 'dictation.final'].includes(event)
       ) {
+        const base = typeof language_code === 'string' ? language_code.split('-')[0] : '';
+        const detected = base === 'or' ? 'od' : base;
         if (Number.isInteger(index) && index >= 0 && typeof text === 'string' && text.trim()) {
           client.send(
             JSON.stringify({
               event: event === 'dictation.final' ? 'final' : 'partial',
               index,
+              language: Object.hasOwn(languages, detected) ? detected : undefined,
               text: text.trim(),
             }),
           );

@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import { Alert, Linking, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -198,6 +199,7 @@ export function BookSuggestions({
       <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
         {/* Header */}
         <View style={styles.header}>
+          <PageGuide page="discover" />
           <TactilePress
             accessibilityLabel={t('Back', 'वापस', 'मागे')}
             onPress={onClose}

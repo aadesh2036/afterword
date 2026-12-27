@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Images, ClipboardPaste, ScanText, Volume2, LoaderCircle } from 'lucide-react';
 import { request } from '../lib/api';
@@ -122,160 +123,174 @@ export function PassageScanner({ token, language, close, start, back }: Props) {
     }
   }
   const primary = 'w-full min-h-14 rounded-2xl bg-forest text-ivory font-bold disabled:opacity-45';
-  return stage === 'camera' ? (
-    <div className="flex flex-col h-full bg-ink text-paper rounded-3xl overflow-hidden">
-      <div className="relative flex-1 min-h-0">
-        <video
-          ref={camera}
-          playsInline
-          muted
-          autoPlay
-          className="absolute inset-0 w-full h-full object-contain"
-          onCanPlay={() => setReady(true)}
-        />
-        <div role="status" className="absolute inset-x-3 bottom-5 text-center">
-          <span className="inline-block bg-ink/85 px-4 py-2 rounded-xl">
-            {error ||
-              (ready
-                ? t('Fit the lines inside the frame', 'पंक्तियों को फ्रेम में रखें', 'ओळी चौकटीत ठेवा')
-                : t('Opening camera…', 'कैमरा खुल रहा है…', 'कॅमेरा उघडत आहे…'))}
-          </span>
-        </div>
-      </div>
-      <input
-        type="file"
-        accept="image/*"
-        multiple
-        ref={gallery}
-        hidden
-        onChange={(event) => {
-          select(Array.from(event.target.files ?? []));
-          event.target.value = '';
-        }}
-      />
-      <div className="flex items-center justify-evenly gap-2 py-5">
-        <button
-          className="flex flex-col items-center w-20 gap-2 text-sm"
-          onClick={() => gallery.current?.click()}
-        >
-          <Images />
-          {t('Gallery', 'गैलरी', 'गॅलरी')}
-        </button>
-        <button
-          className="rounded-full bg-paper text-forest p-5 ring-4 ring-sage disabled:opacity-45"
-          disabled={!ready}
-          onClick={capture}
-          aria-label={t('Take photo', 'फ़ोटो लें', 'फोटो घ्या')}
-        >
-          <ScanText size={30} />
-        </button>
-        <button
-          className="flex flex-col items-center w-20 gap-2 text-sm"
-          onClick={() => {
-            setPages([]);
-            setText('');
-            show('paste');
-          }}
-        >
-          <ClipboardPaste />
-          {t('Paste', 'पेस्ट करें', 'पेस्ट करा')}
-        </button>
-      </div>
-    </div>
-  ) : stage === 'crop' ? (
-    <ImageCropModal
-      key={pages.length}
-      file={photos[pages.length]}
-      title={
-        t('Quick crop', 'क्रॉप करें', 'क्रॉप करा') +
-        (photos.length > 1 ? ' · ' + (pages.length + 1) + ' / ' + photos.length : '')
-      }
-      onCancel={goBack}
-      onApply={(blob) => {
-        const next = [...pages, blob];
-        setPages(next);
-        if (next.length === photos.length) void extract(next);
-      }}
-    />
-  ) : stage === 'reading' ? (
-    <div role="status" className="flex items-center justify-center h-full gap-4">
-      <LoaderCircle className="animate-spin" />
-      <h3 className="text-2xl">{t('Reading your passage…', 'अंश पढ़ रहे हैं…', 'उतारा वाचत आहोत…')}</h3>
-    </div>
-  ) : stage === 'retry' ? (
-    <div className="space-y-4">
-      <h3 className="text-2xl">
-        {t('Couldn’t read this page', 'पन्ना पढ़ नहीं पाए', 'पान वाचता आले नाही')}
-      </h3>
-      <p role="alert">{error}</p>
-      <LanguageSelect label="Page language" value={source} onChange={setSource} />
-      <button className={primary} onClick={() => void extract(pages)}>
-        {t('Try again', 'फिर कोशिश करें', 'पुन्हा प्रयत्न करा')}
-      </button>
-      <button className="w-full font-bold min-h-12" onClick={goBack}>
-        {t('Scan again', 'दोबारा स्कैन करें', 'पुन्हा स्कॅन करा')}
-      </button>
-    </div>
-  ) : stage === 'paste' ? (
-    <div className="space-y-4">
-      <h3 className="text-2xl">{t('Paste a passage', 'अंश पेस्ट करें', 'उतारा पेस्ट करा')}</h3>
-      <textarea
-        id="passage"
-        autoFocus
-        rows={9}
-        className="w-full rounded-2xl bg-ivory p-4 text-ink"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={t('Paste or type here', 'यहाँ लिखें या पेस्ट करें', 'इथे लिहा किंवा पेस्ट करा')}
-      />
-      {text.length > 20000 && <p>20,000 characters maximum</p>}
-      <button
-        className={primary}
-        disabled={!text.trim() || text.length > 20000}
-        onClick={() => show('language')}
-      >
-        {t('Continue', 'आगे बढ़ें', 'पुढे जा')}
-      </button>
-    </div>
-  ) : (
-    <div className="space-y-5">
-      <h3 className="text-2xl md:text-3xl">
-        {t(
-          'Which language helps you understand this passage?',
-          'आप किस भाषा में समझना चाहेंगे?',
-          'तुम्हाला कोणत्या भाषेत समजून घ्यायचे आहे?',
-        )}
-      </h3>
-      <input
-        className="w-full p-4 rounded-2xl bg-ivory"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder={t('Search languages', 'भाषा खोजें', 'भाषा शोधा')}
-      />
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        {codes
-          .filter((l) =>
-            languages[l].slice(0, 2).join(' ').toLowerCase().includes(query.trim().toLowerCase()),
-          )
-          .map((l) => (
-            <button
-              key={l}
-              onClick={() => start(text.trim(), l)}
-              className={
-                'rounded-2xl p-4 text-left hover:bg-sage/50 ' +
-                (l === language ? 'bg-mist' : 'bg-ivory')
-              }
-            >
-              <strong lang={l} className="text-xl">
-                {languages[l][1]}
-              </strong>
-              <span className="flex gap-1 items-center justify-between text-sm text-muted mt-1">
-                {languages[l][0]}
-                {hasVoice(l) && <Volume2 size={16} />}
+  return (
+    <>
+      {stage !== 'camera' && stage !== 'reading' && stage !== 'crop' && <PageGuide page={stage} />}
+      {stage === 'camera' ? (
+        <div className="flex flex-col h-full bg-ink text-paper rounded-3xl overflow-hidden">
+          <div className="relative flex-1 min-h-0">
+            <div className="absolute top-3 right-3 z-10">
+              <PageGuide page="camera" />
+            </div>
+            <video
+              ref={camera}
+              playsInline
+              muted
+              autoPlay
+              className="absolute inset-0 w-full h-full object-contain"
+              onCanPlay={() => setReady(true)}
+            />
+            <div role="status" className="absolute inset-x-3 bottom-5 text-center">
+              <span className="inline-block bg-ink/85 px-4 py-2 rounded-xl">
+                {error ||
+                  (ready
+                    ? t('Fit the lines inside the frame', 'पंक्तियों को फ्रेम में रखें', 'ओळी चौकटीत ठेवा')
+                    : t('Opening camera…', 'कैमरा खुल रहा है…', 'कॅमेरा उघडत आहे…'))}
               </span>
+            </div>
+          </div>
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            ref={gallery}
+            hidden
+            onChange={(event) => {
+              select(Array.from(event.target.files ?? []));
+              event.target.value = '';
+            }}
+          />
+          <div className="flex items-center justify-evenly gap-2 py-5">
+            <button
+              className="flex flex-col items-center w-20 gap-2 text-sm"
+              onClick={() => gallery.current?.click()}
+            >
+              <Images />
+              {t('Gallery', 'गैलरी', 'गॅलरी')}
             </button>
-          ))}
-      </div>
-    </div>
+            <button
+              className="rounded-full bg-paper text-forest p-5 ring-4 ring-sage disabled:opacity-45"
+              disabled={!ready}
+              onClick={capture}
+              aria-label={t('Take photo', 'फ़ोटो लें', 'फोटो घ्या')}
+            >
+              <ScanText size={30} />
+            </button>
+            <button
+              className="flex flex-col items-center w-20 gap-2 text-sm"
+              onClick={() => {
+                setPages([]);
+                setText('');
+                show('paste');
+              }}
+            >
+              <ClipboardPaste />
+              {t('Paste', 'पेस्ट करें', 'पेस्ट करा')}
+            </button>
+          </div>
+        </div>
+      ) : stage === 'crop' ? (
+        <ImageCropModal
+          key={pages.length}
+          file={photos[pages.length]}
+          title={
+            t('Quick crop', 'क्रॉप करें', 'क्रॉप करा') +
+            (photos.length > 1 ? ' · ' + (pages.length + 1) + ' / ' + photos.length : '')
+          }
+          onCancel={goBack}
+          onApply={(blob) => {
+            const next = [...pages, blob];
+            setPages(next);
+            if (next.length === photos.length) void extract(next);
+          }}
+        />
+      ) : stage === 'reading' ? (
+        <div role="status" className="flex items-center justify-center h-full gap-4">
+          <LoaderCircle className="animate-spin" />
+          <h3 className="text-2xl">
+            {t('Reading your passage…', 'अंश पढ़ रहे हैं…', 'उतारा वाचत आहोत…')}
+          </h3>
+        </div>
+      ) : stage === 'retry' ? (
+        <div className="space-y-4">
+          <h3 className="text-2xl">
+            {t('Couldn’t read this page', 'पन्ना पढ़ नहीं पाए', 'पान वाचता आले नाही')}
+          </h3>
+          <p role="alert">{error}</p>
+          <LanguageSelect label="Page language" value={source} onChange={setSource} />
+          <button className={primary} onClick={() => void extract(pages)}>
+            {t('Try again', 'फिर कोशिश करें', 'पुन्हा प्रयत्न करा')}
+          </button>
+          <button className="w-full font-bold min-h-12" onClick={goBack}>
+            {t('Scan again', 'दोबारा स्कैन करें', 'पुन्हा स्कॅन करा')}
+          </button>
+        </div>
+      ) : stage === 'paste' ? (
+        <div className="space-y-4">
+          <h3 className="text-2xl">{t('Paste a passage', 'अंश पेस्ट करें', 'उतारा पेस्ट करा')}</h3>
+          <textarea
+            id="passage"
+            autoFocus
+            rows={9}
+            className="w-full rounded-2xl bg-ivory p-4 text-ink"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={t('Paste or type here', 'यहाँ लिखें या पेस्ट करें', 'इथे लिहा किंवा पेस्ट करा')}
+          />
+          {text.length > 20000 && <p>20,000 characters maximum</p>}
+          <button
+            className={primary}
+            disabled={!text.trim() || text.length > 20000}
+            onClick={() => show('language')}
+          >
+            {t('Continue', 'आगे बढ़ें', 'पुढे जा')}
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          <h3 className="text-2xl md:text-3xl">
+            {t(
+              'Which language helps you understand this passage?',
+              'आप किस भाषा में समझना चाहेंगे?',
+              'तुम्हाला कोणत्या भाषेत समजून घ्यायचे आहे?',
+            )}
+          </h3>
+          <input
+            className="w-full p-4 rounded-2xl bg-ivory"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t('Search languages', 'भाषा खोजें', 'भाषा शोधा')}
+          />
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {codes
+              .filter((l) =>
+                languages[l]
+                  .slice(0, 2)
+                  .join(' ')
+                  .toLowerCase()
+                  .includes(query.trim().toLowerCase()),
+              )
+              .map((l) => (
+                <button
+                  key={l}
+                  onClick={() => start(text.trim(), l)}
+                  className={
+                    'rounded-2xl p-4 text-left hover:bg-sage/50 ' +
+                    (l === language ? 'bg-mist' : 'bg-ivory')
+                  }
+                >
+                  <strong lang={l} className="text-xl">
+                    {languages[l][1]}
+                  </strong>
+                  <span className="flex gap-1 items-center justify-between text-sm text-muted mt-1">
+                    {languages[l][0]}
+                    {hasVoice(l) && <Volume2 size={16} />}
+                  </span>
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useDictation } from '../hooks/useDictation';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
@@ -126,7 +127,15 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     setAutoSpeak,
     listen,
   } = useSpeech(token);
-  const dictation = useDictation(token, lang, setThought);
+  const [detected, setDetected] = useState<Language>();
+  const dictation = useDictation(
+    token,
+    (code) => {
+      setDetected(code);
+      setLang(code);
+    },
+    setThought,
+  );
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const { durationMillis } = useAudioRecorderState(recorder);
   const hold = useVoiceHold(
@@ -293,7 +302,6 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   }
 
   async function save() {
-    if (language !== lang) await request('/me', token, { language: lang }, 'PATCH');
     const entry = await request<Entry>('/books/' + book._id + '/items', token, {
       kind: 'reflection',
       clientId,
@@ -302,7 +310,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
       chapter: book.organization === 'chapter' ? chapter.trim() : undefined,
       approved: { language: lang, note },
     });
-    saved(entry, lang);
+    saved(entry, language);
   }
 
   const valid = !!original && original.length <= 12000 && !clip;
@@ -353,6 +361,15 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                     {book.title}
                   </Text>
                 </View>
+                {!recording && !busy && (
+                  <PageGuide
+                    page={live ? 'live' : 'chat'}
+                    quiet={live}
+                    beforeOpen={() => {
+                      if (!live) player.pause();
+                    }}
+                  />
+                )}
                 {complete && !live ? null : live ? (
                   <View
                     accessibilityLabel="Live conversation active"
@@ -758,20 +775,28 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
             </Text>
           </View>
         </View>
+        {!dictation.active && !busy && (
+          <PageGuide
+            page={step === 'review' ? 'review' : 'reflect'}
+            beforeOpen={() => player.pause()}
+          />
+        )}
         <Progress step={step} />
         {!!busy && <Busy label={busy} />}
         <View pointerEvents={busy ? 'none' : 'auto'} style={{ gap: 14 }}>
           {step === 'thought' && (
             <>
-              {!dictation.active && (
-                <LanguagePicker
-                  value={lang}
-                  change={(value) => {
-                    player.pause();
-                    setLang(value);
-                  }}
-                />
-              )}
+              <Text style={ui.small}>
+                {detected
+                  ? t('Detected language', 'पहचानी गई भाषा', 'ओळखलेली भाषा') +
+                    ' · ' +
+                    languages[detected][1]
+                  : t(
+                      'Dictate detects your language automatically.',
+                      'बोलने पर भाषा अपने आप पहचानी जाएगी।',
+                      'बोलताना भाषा आपोआप ओळखली जाईल.',
+                    )}
+              </Text>
               <View style={[ui.panel, reading.promptCard, ui.row, compact && { padding: 12 }]}>
                 <Text
                   style={[
@@ -843,6 +868,14 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
           {step === 'review' && (
             <>
               <Heading>{t('Keep what matters', 'ज़रूरी बातें सहेजें', 'महत्त्वाचे ते जतन करा')}</Heading>
+              <Text style={ui.label}>
+                {t('Reflection language', 'विचार की भाषा', 'विचाराची भाषा')}
+              </Text>
+              <LanguagePicker
+                title={t('Reflection language', 'विचार की भाषा', 'विचाराची भाषा')}
+                value={lang}
+                change={setLang}
+              />
               {book.organization === 'chapter' && (
                 <>
                   <Text style={ui.label}>{t('Chapter', 'अध्याय', 'प्रकरण')}</Text>

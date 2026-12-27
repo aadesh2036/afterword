@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -144,6 +145,7 @@ export function AudioMixer({
           <ScrollView contentContainerStyle={{ gap: 12 }}>
             <View style={styles.handle} />
             <View style={ui.row}>
+              <PageGuide page="mixer" quiet={liveListening} />
               <View style={{ flex: 1 }}>
                 <Text accessibilityRole="header" style={styles.title}>
                   {t('Voice & sound', 'आवाज़ और ध्वनि', 'आवाज आणि ध्वनी')}

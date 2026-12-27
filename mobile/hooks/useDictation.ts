@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Keyboard } from 'react-native';
 import { useAudioStream, requestRecordingPermissionsAsync, setAudioModeAsync } from 'expo-audio';
 import { liveSocket } from '../services/api';
-import type { Language } from '../constants/languages';
+import { languages, type Language } from '../constants/languages';
 import { useAppLanguage } from '../i18n';
 
 type Session = { stop: () => void; dispose: () => void };
 
-export function useDictation(token: string, language: Language, write: (text: string) => void) {
+export function useDictation(
+  token: string,
+  detect: (language: Language) => void,
+  write: (text: string) => void,
+) {
   const { t } = useAppLanguage();
   const { stream } = useAudioStream({
     sampleRate: 16000,
@@ -39,6 +43,7 @@ export function useDictation(token: string, language: Language, write: (text: st
       stopping = false,
       finished = false;
     const turns = new Map<number, string>();
+    const spoken = new Map<number, Language>();
     const finals = new Set<number>();
     const interrupted = t(
       'Dictation stopped. Check the draft, then tap Dictate to continue.',
@@ -91,7 +96,7 @@ export function useDictation(token: string, language: Language, write: (text: st
         );
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       if (finished) return release();
-      const ws = liveSocket(token, language, 'dictate');
+      const ws = liveSocket(token, 'auto', 'dictate');
       socket = ws;
       timer = setTimeout(() => finish(interrupted), 15000);
       ws.onerror = () => finish(interrupted);
@@ -99,7 +104,7 @@ export function useDictation(token: string, language: Language, write: (text: st
       ws.onmessage = async ({ data }) => {
         if (finished) return;
         try {
-          const { event, index, text } = JSON.parse(String(data));
+          const { event, index, text, language } = JSON.parse(String(data));
           if (event === 'ready') {
             clearTimeout(timer);
             sub = stream.addListener('audioStreamBuffer', (frame) => {
@@ -135,6 +140,14 @@ export function useDictation(token: string, language: Language, write: (text: st
             // A newer partial may arrive before the previous turn is polished.
             if (finals.has(index)) return;
             turns.set(index, text);
+            if (Object.hasOwn(languages, language)) {
+              spoken.set(index, language);
+              // A short code switch should not relabel a longer reflection.
+              const scores = new Map<Language, number>();
+              for (const [turn, code] of spoken)
+                scores.set(code, (scores.get(code) ?? 0) + (turns.get(turn)?.length ?? 0));
+              detect([...scores].sort((a, b) => b[1] - a[1])[0][0]);
+            }
             if (event === 'final') finals.add(index);
             const transcript = [...turns]
               .sort(([a], [b]) => a - b)

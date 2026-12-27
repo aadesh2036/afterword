@@ -1,14 +1,19 @@
 // Run from backend with node --env-file=.env scripts/guide.mjs. Existing clips are reused.
+import webPages from '../../mobile/assets/guide/web.json' with { type: 'json' };
 import { existsSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { sarvam } from '../src/reading.js';
 import { speakers } from '../src/languages.js';
+import pages from '../../mobile/assets/guide/pages.json' with { type: 'json' };
 import guide from '../../mobile/assets/guide/script.json' with { type: 'json' };
 import recovery from '../../mobile/assets/guide/recovery.json' with { type: 'json' };
 
 const clips = Object.entries(recovery).map(([lang, text]) => [lang, 'recovery', text]);
 for (const [lang, steps] of Object.entries(guide)) {
   steps.forEach(([, text], index) => clips.push([lang, index, text]));
+}
+for (const [page, translations] of Object.entries({...pages,...webPages})) {
+  for (const [lang, text] of Object.entries(translations)) clips.push([lang, page, text]);
 }
 if (!process.env.SARVAM_API_KEY) throw Error('Missing SARVAM_API_KEY');
 for (const [language, step, text] of clips) {

@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useAppLanguage, AppLanguageButton } from '../i18n';
 import { useState } from 'react';
 import { Text, TouchableOpacity, View, StyleSheet } from 'react-native';
@@ -544,6 +545,7 @@ export function EntryDetails({
         <ArrowLeft color={c.forest} size={23} />
         <Text style={ui.label}>{t(`Back to ${tab}`, 'वापस', 'मागे')}</Text>
       </TactilePress>
+      <PageGuide page="entry" />
       <SectionRise style={{ gap: 6 }}>
         <Text style={ui.eyebrow}>{t('Reflection', 'विचार', 'विचार')}</Text>
         <Heading>{entry.chapter || book.title}</Heading>

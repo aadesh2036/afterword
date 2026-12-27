@@ -1,3 +1,4 @@
+import { PageGuide } from './components/PageGuide';
 import { Connections } from './components/Connections';
 import { Walkthrough } from './components/Walkthrough';
 import { useAppLanguage, AppLanguageButton } from './i18n';
@@ -349,9 +350,23 @@ export function App() {
             </nav>
           )}
           <div className="flex gap-2 items-center">
+            {!showCreate && tab === 'Home' ? (
+              <Walkthrough />
+            ) : (
+              <PageGuide
+                page={
+                  showCreate
+                    ? 'create'
+                    : tab === 'Library'
+                      ? 'library'
+                      : tab === 'Recall'
+                        ? 'recall'
+                        : 'journal'
+                }
+              />
+            )}
             {book && (
               <>
-                {tab === 'Home' && <Walkthrough />}
                 <WordBubble
                   hideButton={tab === 'Home'}
                   open={lookupOpen}
@@ -672,6 +687,7 @@ export function App() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 p-4">
           <div className="animate-rise w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-[28px] bg-paper p-6 space-y-4">
             <div className="sticky -top-6 -mx-1 px-1 bg-paper py-2 flex items-start justify-between gap-3">
+              <PageGuide page="entry" />
               <div className="min-w-0">
                 <span className="text-xs font-bold tracking-wider text-forest">
                   {t('REFLECTION', 'विचार', 'विचार')}
@@ -732,6 +748,7 @@ export function App() {
               <UserRound className="h-8 w-8" />
             </div>
             <p className="font-bold text-ink break-all">{data.reader.email}</p>
+            <PageGuide page="profile" />
             <AppLanguageButton />
             <button
               type="button"

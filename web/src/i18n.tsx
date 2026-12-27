@@ -1,3 +1,5 @@
+import { Pip } from './components/Pip';
+import {PageGuide} from './components/PageGuide';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, Languages, X } from 'lucide-react';
 import { Brand } from './components/Brand';
@@ -26,6 +28,7 @@ function Choices({
   const { t } = useAppLanguage();
   return (
     <section className="w-full max-w-md text-center">
+      <PageGuide page="start"/>
       <h1 id="language-title" className="text-3xl sm:text-4xl leading-snug">
         {t('Choose your app language', 'ऐप की भाषा चुनें', 'ॲपची भाषा निवडा')}
       </h1>
@@ -119,13 +122,7 @@ export function AppLanguageProvider({ children }: { children: ReactNode }) {
       ) : (
         <main className="min-h-dvh flex flex-col items-center justify-center px-5 py-10">
           <Brand />
-          <img
-            className="w-48 mix-blend-multiply my-6"
-            src="/reading-nook.webp"
-            alt=""
-            width="1402"
-            height="1122"
-          />
+          <Pip locale="en" placement="setup" />
           <Choices onSelect={choose} />
         </main>
       )}

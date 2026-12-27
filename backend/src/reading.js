@@ -1,3 +1,4 @@
+import { issueTicket } from './dictationTicket.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import multer from 'multer';
@@ -271,6 +272,7 @@ export function readingRoutes() {
     };
   }
   router.post('/parse', limit(), media.array('file', 5), handle(parse));
+  router.post('/dictate-ticket', limit(), issueTicket);
   router.post('/transcribe', limit(), media.single('file'), handle(transcribe));
   router.post('/speak', limit(), handle(speak));
   router.post('/discuss', limit(), handle(discuss));

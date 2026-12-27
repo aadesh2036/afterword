@@ -316,12 +316,15 @@ test('Live ends on the first final transcript and Dictate drains multiple turns'
   assert.deepEqual(events,[{event:'ready'},{event:'speech'},{event:'partial',text:'माझे'},{event:'final',text:'माझे मत'}]);
   assert.deepEqual(calls,['mr']);
 
-  const dictation = new WebSocket('ws://127.0.0.1:'+server.address().port+'/reading/dictate/mr',{headers:auth});
+  const {body:{ticket}} = await request(server).post('/reading/dictate-ticket').set(auth).send({}).expect(200);
+  const url = 'ws://127.0.0.1:'+server.address().port+'/reading/dictate/auto';
+  const dictation = new WebSocket(url,ticket);
   const [dictate] = await once(upstream,'connection');
   const updates = [];
   dictation.on('message', data => updates.push(JSON.parse(data)));
   dictate.send(JSON.stringify({event:'session.begin'}));
   await once(dictation,'message');
+  await assert.rejects(once(new WebSocket(url,ticket),'open'),/401/);
   dictation.send(sample);
   await once(dictate,'message');
   dictate.send(JSON.stringify({event:'transcript.final',utterance_idx:0,text:'पहिला'}));
@@ -331,11 +334,14 @@ test('Live ends on the first final transcript and Dictate drains multiple turns'
   const [stopFrame] = await once(dictate,'message');
   assert.deepEqual(JSON.parse(stopFrame),{event:'end'});
   const closed = once(dictation,'close');
-  dictate.send(JSON.stringify({event:'dictation.final',utterance_idx:1,text:'दुसरा.'}));
+  dictate.send(JSON.stringify({event:'dictation.final',utterance_idx:1,language_code:'mr-IN',text:'दुसरा.'}));
   dictate.send(JSON.stringify({event:'session.end'}));
   await closed;
   assert.deepEqual(updates.map(u=>u.event),['ready','partial','final','partial','final','done']);
   assert.equal(updates[4].index,1);
+  assert.equal(updates[4].language,'mr');
+  assert.deepEqual(calls,['mr','auto']);
+  await assert.rejects(once(open(auth,'auto'),'open'),/404/);
   assert.equal(updates[4].text,'दुसरा.');
 
 });

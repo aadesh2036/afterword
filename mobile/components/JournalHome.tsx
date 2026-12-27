@@ -1,3 +1,4 @@
+import { Pip } from './Pip';
 import { useTour } from './tourContext';
 import { useAppLanguage } from '../i18n';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -183,7 +184,7 @@ export function Dashboard({
   start: (mode: 'direct' | 'guided') => void;
   editCover: () => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t, locale } = useAppLanguage();
   const { width, height } = useWindowDimensions();
   const { mark } = useTour();
   const compact = width < 360 || height < 680;
@@ -244,6 +245,7 @@ export function Dashboard({
               <ChevronRight color={c.forest} size={16} />
             </TactilePress>
           </BookInfo>
+          <Pip locale={locale} />
         </View>
       </SectionRise>
       <SectionRise delay={95} style={{ gap: 12 }}>
@@ -507,7 +509,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: '#FFF0D9',
     padding: 18,
-    paddingBottom: 36,
+    paddingBottom: 2,
     overflow: 'hidden',
   },
   empty: { alignItems: 'stretch', gap: 16 },

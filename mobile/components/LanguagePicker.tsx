@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
@@ -88,6 +89,7 @@ export function LanguagePicker({ value, change, page, disabled, title }: Props) 
               }}
             >
               <View style={ui.row}>
+                <PageGuide page="language" />
                 <Text
                   accessibilityRole="header"
                   style={[ui.title, { fontSize: 22, lineHeight: 28, flex: 1 }]}

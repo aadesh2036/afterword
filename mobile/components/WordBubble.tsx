@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
@@ -189,6 +190,7 @@ export function WordBubble({
             >
               <View style={styles.handle} />
               <View style={ui.row}>
+                <PageGuide page="word" />
                 <View style={styles.titleIcon}>
                   <BookA color={c.forest} size={20} />
                 </View>

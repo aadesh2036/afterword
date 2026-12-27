@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
@@ -141,6 +142,7 @@ export function WordLibrary({
       <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
         {/* Header */}
         <View style={styles.header}>
+          <PageGuide page={mode === 'list' ? 'words' : 'cards'} />
           <TactilePress accessibilityLabel="Back" onPress={onClose} style={styles.backBtn}>
             <ArrowLeft color={c.ink} size={22} />
           </TactilePress>

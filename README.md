@@ -6,7 +6,7 @@
 
 Sarvam AI Year-End Hackathon · Read More Books track
 
-[App preview](#app-preview) · [Features](#features) · [AI stack](#ai-stack) · [Run on Android](#test-the-journal-on-android)
+[Try the live web app](https://main.d1qqoazg8nggk2.amplifyapp.com) · [Features](#features) · [App preview](#app-preview) · [AI stack](#ai-stack) · [Run on Android](#test-the-journal-on-android)
 
 </div>
 
@@ -18,63 +18,64 @@ afterword. helps readers understand difficult passages, reflect in their own wor
 
 Open Reflect from Home at the end of your reading day. Scan a page and Difficult word are optional tools while you read.
 
-## App preview
+## Meet Pip
 
-| Meet Pip | Start a journal | Return to your book |
-| --- | --- | --- |
-| ![Welcome screen](docs/preview/app-welcome.png) | ![Book creation](docs/preview/app-create.png) | ![Reading home](docs/preview/app-home.png) |
+<div align="center">
+  <img src="web/public/pip.svg" width="132" alt="Pip, the green owl mascot reading a red book" />
+  <br/>
+  <em>“One page counts!”</em>
+</div>
 
-These app previews use the mobile components in a browser simulation with sample data.
-
-### Web
-
-[Welcome screen](docs/preview/web-welcome.png) · [Local setup](web/README.md)
-
-![Web dashboard with a current book and its latest reflection](docs/preview/web-home.png)
-
-<details>
-<summary>Earlier mobile previews of the reading and voice tools</summary>
-
-<table>
-  <tr>
-    <td align="center" width="33%"><img src="docs/preview/welcome.png" alt="Welcome screen with Pip the reading owl and a motivational quote" width="250" /><br/><strong>Meet Pip</strong></td>
-    <td align="center" width="33%"><img src="docs/preview/home.png" alt="Home screen with customized book cover, latest note preview, and main reading actions" width="250" /><br/><strong>Your reading journal</strong></td>
-    <td align="center" width="33%"><img src="docs/preview/covers.png" alt="Book cover editor sheet with color palettes, geometric styles, and custom photo option" width="250" /><br/><strong>Custom book covers</strong></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/preview/passage.png" alt="Passage capture with cropped page thumbnails, word count, and quick clear action" width="250" /><br/><strong>Scan &amp; crop pages</strong></td>
-    <td align="center"><img src="docs/preview/crop.png" alt="In-app image cropper with corner handles, rule-of-thirds grid, aspect presets, and rotate" width="250" /><br/><strong>Precision page crop</strong></td>
-    <td align="center"><img src="docs/preview/live.png" alt="Live voice discussion with status pill, reactive 25-bar waveform, captions, and quick mute" width="250" /><br/><strong>Talk it through</strong></td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/preview/mixer.png" alt="Voice and sound mixer sheet with companion volume slider, pace control, mic check, and caption toggles" width="250" /><br/><strong>Voice &amp; sound mixer</strong></td>
-    <td align="center"><img src="docs/preview/reflection.png" alt="Editable AI-drafted reflection with character progress bar and save button" width="250" /><br/><strong>Make it yours</strong></td>
-    <td align="center"><img src="docs/preview/recall.png" alt="Recall 3D flip card showing a revealed reflection with progress bar" width="250" /><br/><strong>Remember what matters</strong></td>
-  </tr>
-</table>
-
-*These earlier screens use illustrative reading data and mock AI responses.*
-
-</details>
+Pip welcomes readers, keeps them company on Home and offers a fresh reading prompt when tapped. His animated SVG and motivational messages work offline in English, Hindi and Marathi.
 
 ## Features
 
-- **App language** — choose English, Hindi or Marathi on first use and change it in your profile. This preference stays on the device. Choose a separate conversation language for each passage.
-- **Book journals & custom covers** — organize reading by chapter or date, search your library and entries, and personalize any book cover with 8 palettes, 6 geometric styles, or a cropped photo.
-- **Book suggestions (Discover)** — personalized book cards generated with **Sarvam 105B** + live **Open Library** web-search tool calling, using your journal metadata, reflections, genre/mood/length filters, and a short note — with verified links and one-tap **Add to library**.
-- **Difficult word library & flashcards** — the Home tile opens word lookup via **Token Factory `gemma4`** + **Mayura / Sarvam Translate** into 23 languages, with **shared cache-first lookup** to save credits, one-tap save, and 3D spaced flashcards.
-- **Read & understand** — open the camera directly, choose up to five photos from the gallery or paste text. Confirm a freeform crop to extract text automatically, choose a language and chat. Hold the microphone to talk and release to send. Ending chat returns you to Home.
-- **Live conversation & sound mixer** — real-time captions, reactive 25-bar waveforms, one-tap mute, a volume/pace/mic-check mixer sheet, and auto-speak toggle. On mobile, stalled Live playback returns to text chat with a visible prompt and spoken guidance when saved Bulbul audio is available and sound is enabled.
-- **Reflect** — turn your voice or written thoughts into an editable, personal journal entry with live length progress and radiating record feedback.
-- **[Connections](docs/connections.md)** — discover links between reflections from different books in Journal. Open either original note or dismiss the card. [Watch the 26-second demo](docs/branding/connections-demo.mp4).
-- **Recall** — revisit saved reflections with 3D flip-card review, progress tracking, and direct access to the original notes.
-- **Component-based motion** — Reanimated 4 interactions including tactile spring presses, sliding navigation pills, 3D book-cover settle, staggered shelf reveals, typing dots, and interactive Pip mascot wiggle (respecting reduced motion).
+**Reflect and Recall** are the core reading loop. Scan a page and Difficult words are available whenever you need help.
+
+| | Feature | What it does |
+| :---: | :--- | :--- |
+| <img src="docs/branding/features/reflect.svg" width="56" alt="" /> | **Reflect** | Dictate at the end of your reading day or type freely. Sarvam Dictate detects your spoken language. Review and edit the reflection before saving it to your book journal. |
+| <img src="docs/branding/features/recall.svg" width="56" alt="" /> | **Recall** | Remember an idea first, then reveal the original reflection using flip cards and track your review progress. |
+| <img src="docs/branding/features/scan.svg" width="56" alt="" /> | **Read & understand** | Scan a page or select up to five photos, crop freely, then choose a language. Document AI extracts the text automatically. Ask questions by typing or holding the microphone to speak. [Demo](docs/branding/read-and-understand-demo.mp4) |
+| <img src="docs/branding/features/words.svg" width="56" alt="" /> | **Difficult words** | Look up meanings in 23 languages with Token Factory `gemma4`, Mayura and Sarvam Translate. Save vocabulary and practise with spaced flashcards. Shared caching reuses previous lookups. [Demo](docs/branding/word-library-demo.mp4) |
+| <img src="docs/branding/features/connections.svg" width="56" alt="" /> | **Connections** | Explore meaningful links between reflections from different books, using embeddings and Atlas Vector Search. Open the original notes or dismiss a link. [Details](docs/connections.md) · [Demo](docs/branding/connections-demo.mp4) |
+| <img src="docs/branding/features/discover.svg" width="56" alt="" /> | **Discover** | Find books tailored to your reading interests using Sarvam 105B and Open Library search. Add recommendations directly to your library. [Demo](docs/branding/book-suggestions-demo.mp4) |
+| <img src="docs/branding/features/library.svg" width="56" alt="" /> | **Book journals** | Keep notes by chapter or date, search your library and customize book covers with palettes, patterns or photos. |
+| <img src="docs/branding/features/language.svg" width="56" alt="" /> | **Multilingual reading** | Choose English, Hindi or Marathi for the app interface. Select a separate language for passage conversations. |
+| <img src="docs/branding/features/voice.svg" width="56" alt="" /> | **Live conversation** | On mobile, speak hands-free with live captions, waveforms and a sound mixer. Saved Bulbul audio guides the reader back to chat if playback stalls. On web, hold to speak and release to send. |
+| <img src="docs/branding/features/tour.svg" width="56" alt="" /> | **Audio walkthroughs** | Follow the highlighted Home tour and page-specific guides with Sarvam Bulbul narration in English, Hindi and Marathi. |
 
 ### Audio tour
 
-Tap the headphones on mobile Home for eight narrated steps. The guide highlights the actual controls while you follow along. On web, select **Audio tour**. The tour and playback recovery prompts use saved Sarvam Bulbul recordings. The mobile app bundles them. Web loads tour audio on demand and preloads the selected recovery clip during chat. A written notice remains available if audio cannot play.
+Tap the headphones on mobile Home for eight narrated steps. The guide highlights the actual controls while you follow along. On web, select **Audio tour**. The tour and playback recovery prompts use saved Sarvam Bulbul recordings. The mobile app bundles the recordings. On individual screens in both clients, tap the headphones for page-specific instructions and narration. Help stays silent while Live is active to avoid feeding audio into the microphone. Web loads tour audio on demand and preloads the selected recovery clip during chat. A written notice remains available if audio cannot play.
 
 The shared scripts and MP3s are in `mobile/assets/guide/`. To regenerate a recording, update its script and move the old clip out of that folder. From `backend/`, run `node --env-file=.env scripts/guide.mjs` with FFmpeg installed and Sarvam credits available. Existing clips are skipped.
+
+## App preview
+
+| Welcome | Create a journal | Home |
+| :---: | :---: | :---: |
+| <img src="docs/preview/app-welcome.png" width="250" alt="Animated Pip mascot with a reading prompt and Start reading button" /> | <img src="docs/preview/app-create.png" width="250" alt="Create a book journal with title, author, customizable cover and organization options" /> | <img src="docs/preview/app-home.png" width="250" alt="Home with Pip, Reflect, Recall, Scan a page and Difficult word" /> |
+
+Mobile component previews rendered in a browser simulation using sample data.
+
+### Web
+
+[Open the live app](https://main.d1qqoazg8nggk2.amplifyapp.com) · [Welcome screen](docs/preview/web-welcome.png) · [Local setup](web/README.md)
+
+![Current web Home with Pip, the selected book and four reading actions](docs/preview/web-home.png)
+
+### Reading experience
+
+| Reflect | Review your entry | Recall |
+| :---: | :---: | :---: |
+| <img src="docs/preview/web-reflect.png" width="250" alt="Reflection editor with Dictate and automatic language detection" /> | <img src="docs/preview/web-review.png" width="250" alt="Review the reflection and its language before saving to the journal" /> | <img src="docs/preview/web-recall.png" width="250" alt="Recall card inviting readers to remember an idea before revealing it" /> |
+| **Choose a language** | **Understand a passage** | **Difficult words** |
+| <img src="docs/preview/web-language.png" width="250" alt="Large multilingual language picker" /> | <img src="docs/preview/web-chat.png" width="250" alt="Passage discussion with a hold-to-speak microphone" /> | <img src="docs/preview/web-words.png" width="250" alt="Word lookup and saved word library" /> |
+| **Library** | **Audio walkthrough** | |
+| <img src="docs/preview/web-library.png" width="250" alt="Library with book covers, search, Discover and Add book" /> | <img src="docs/preview/web-tour.png" width="250" alt="Narrated guided tour explaining Reflect" /> | |
+
+These screenshots show the current responsive web interface using sample data.
 
 ## AI stack
 
@@ -84,6 +85,7 @@ The shared scripts and MP3s are in `mobile/assets/guide/`. To regenerate a recor
 | Token Factory · EmbeddingGemma 2 | Represent insights for Atlas Vector Search |
 | Sarvam Prism (optional) | Score candidate pairs before explanation |
 | Saaras v4 | Live transcription and recorded voice input across 23 languages |
+| Sarvam Dictate | Streaming reflection dictation with automatic language detection |
 | Bulbul v4 Flash | Spoken responses in 11 languages |
 | Sarvam Document AI | Extract text from photographed book pages |
 | React Native · Expo · TypeScript | Android-first mobile interface |
@@ -120,7 +122,7 @@ npm start
 Scan Metro’s QR code in [Expo Go for SDK 58](https://expo.dev/go?device=true&platform=android&sdkVersion=58). The app uses the LAN address from `mobile/.env` so no USB connection is necessary. For a deployed HTTPS API set `EXPO_PUBLIC_API_URL` to the HTTPS URL and `EXPO_PUBLIC_ALLOW_LAN_HTTP=false`, then run `npm start`.
 
 1. Choose an app language on first launch. Tap **Start reading** to create an account with a 15+ character password, or choose **Sign in**. Returning readers with an active session go straight to their journal. Start a journal and choose chapter or date grouping.
-2. **Reflect** accepts typed text or live dictation on mobile. Choose your spoken language, tap **Dictate**, and speak naturally. Pauses finish individual turns. Tap **Stop dictation** to finish, then edit, review and save. You can resume by tapping **Dictate** again. Each recording lasts up to 29 minutes, and each entry holds up to 12,000 characters. Backgrounding the app stops the microphone. Dictation streams audio to Sarvam through the authenticated backend and uses credits.
+2. **Reflect** accepts typed text or live dictation on mobile. Tap **Dictate** and speak naturally. Dictate detects the spoken language. Review the detected language and correct it if needed. Saving preserves the existing app and conversation preferences. Pauses finish individual turns. Tap **Stop dictation** to finish, then edit, review and save. You can resume by tapping **Dictate** again. Each recording lasts up to 29 minutes, and each entry holds up to 12,000 characters. Backgrounding the app stops the microphone. Dictation streams audio to Sarvam through the authenticated backend and uses credits.
 3. **Scan a page** opens the camera. Take a photo or choose up to five pages from the gallery. Drag the crop edges, then tap **Use crop** or **Use full page**. Text extraction starts immediately. If it fails, check the printed language and retry. **Paste** skips scanning.
 4. Pick a language to open chat. Type a question, hold the mic and release to send a voice message, or tap **Live**. Each reply uses the passage and up to eight recent exchanges. End the discussion whenever you like. To save a separate thought later, open **Reflect** from Home.
 5. Open **Recall** to review saved reflections. Switch books using **Library** at the right end of the navigation bar.
@@ -161,7 +163,8 @@ Send JSON. All private routes require `Authorization: Bearer <token>`. The mobil
 | POST /auth/login | Same fields. Returns a random opaque token and a seven-day absolute expiry. |
 | POST /auth/logout or /auth/logout-all | Revoke the current session or all sessions belonging to this reader. |
 | GET or PATCH /me | Read profile or set a supported reading language and currentBook (owned book ID or null). |
-| WS /reading/dictate/:language | [Sarvam Dictate](https://docs.sarvam.ai/api/api-guides-tutorials/dictate/how-to/live-dictation) streams editable turns. Send `end` and wait for `done` before closing. |
+| POST /reading/dictate-ticket | Exchange an authenticated browser request for a single-use WebSocket ticket. |
+| WS /reading/dictate/:language | [Sarvam Dictate](https://docs.sarvam.ai/api/api-guides-tutorials/dictate/how-to/live-dictation) streams editable turns. Use `auto` for automatic spoken-language detection. Send `end` and wait for `done` before closing. |
 | WS /reading/live/:language | One authenticated utterance per connection. Wait for ready, stream 16 kHz mono signed 16-bit PCM, then receive partial and final captions. |
 | POST or GET /books | Create by title, optional author and optional cover (`color`, `pattern`, `image`), or list owned books. Creation selects the book. |
 | PATCH /books/:book | Edit an owned book's title, author, organization, or cover (`color`, `pattern`, `image` or `null` to clear). |

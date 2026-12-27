@@ -1,3 +1,5 @@
+import { Pip } from './Pip';
+import { PageGuide } from './PageGuide';
 import { useAppLanguage, AppLanguageButton } from '../i18n';
 import { Brand } from './Brand';
 import { useRef, useState } from 'react';
@@ -24,7 +26,7 @@ export function WelcomeAuth({
 }: {
   onAuthenticated: (token: string) => Promise<void>;
 }) {
-  const { t } = useAppLanguage();
+  const { t, locale } = useAppLanguage();
   const [stage, setStage] = useState<'welcome' | 'auth'>('welcome');
   const quotes = [
     t(
@@ -132,6 +134,7 @@ export function WelcomeAuth({
     <main className="welcome">
       <header className="flex items-center justify-between">
         <Brand />
+        <PageGuide page={stage} />
         {stage === 'welcome' ? (
           <button className="sign-in" onClick={() => openAccount(false)}>
             <UserRound size={17} /> {t('Sign in', 'लॉग इन करें', 'लॉग इन करा')}
@@ -144,13 +147,7 @@ export function WelcomeAuth({
       </header>
       <section className={`intro ${stage === 'auth' ? 'account' : ''}`}>
         <div className="nook">
-          <img
-            src="/reading-nook.webp"
-            width="1402"
-            height="1122"
-            alt="Pip the owl reading by a sunny window"
-            fetchPriority="high"
-          />
+          <Pip locale={locale} placement="welcome" />
         </div>
         {stage === 'welcome' ? (
           <div className="intro-copy animate-rise">

@@ -1,3 +1,4 @@
+import {PageGuide} from './PageGuide';
 import { useEffect, useRef, useState } from 'react';
 import { useAppLanguage } from '../i18n';
 import { Check, RotateCw, X } from 'lucide-react';
@@ -145,6 +146,7 @@ export function ImageCropModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/85 p-4">
       <div className="w-full max-w-xl rounded-[28px] bg-[#101D18] text-paper overflow-hidden flex flex-col max-h-[92vh]">
         <div className="flex items-center gap-3 px-5 py-4">
+          <PageGuide page="crop"/>
           <button
             type="button"
             onClick={onCancel}

@@ -1,0 +1,127 @@
+{
+  "welcome": {
+    "en": "Choose Start reading for a new account. Already a reader? Sign in above.",
+    "hi": "नया खाता बनाने के लिए पढ़ना शुरू करें चुनें। खाता है तो ऊपर लॉग इन करें।",
+    "mr": "नवीन खात्यासाठी वाचन सुरू करा निवडा. खाते असल्यास वर लॉग इन करा."
+  },
+  "auth": {
+    "en": "Enter your email and password. Use the link below to switch between registration and sign in.",
+    "hi": "ईमेल और पासवर्ड भरें। खाता बनाने या लॉग इन करने के लिए नीचे का लिंक देखें।",
+    "mr": "ईमेल आणि पासवर्ड भरा. नोंदणी किंवा लॉग इनसाठी खालील लिंक वापरा."
+  },
+  "create": {
+    "en": "Enter a book title. Pick a cover and group your notes by date or chapter, then create your journal.",
+    "hi": "किताब का नाम और कवर चुनें। तारीख या अध्याय चुनकर डायरी बनाएँ।",
+    "mr": "पुस्तकाचे नाव आणि मुखपृष्ठ निवडा. तारीख किंवा प्रकरण निवडून दैनंदिनी तयार करा."
+  },
+  "library": {
+    "en": "Tap a book to read it. Add a book or use Discover for suggestions.",
+    "hi": "किताब खोलने के लिए उसे छुएँ। नई किताब जोड़ें या सुझाव खोजें।",
+    "mr": "पुस्तक उघडण्यासाठी टॅप करा. नवीन पुस्तक जोडा किंवा शिफारसी शोधा."
+  },
+  "journal": {
+    "en": "Open a reflection or write a new one. Scroll down for connections across books.",
+    "hi": "विचार खोलें या नया लिखें। किताबों के बीच संबंध देखने के लिए नीचे जाएँ।",
+    "mr": "विचार उघडा किंवा नवा लिहा. पुस्तकांमधले दुवे पाहण्यासाठी खाली जा."
+  },
+  "recall": {
+    "en": "Remember the idea first. Reveal your reflection and use Next to practice another.",
+    "hi": "पहले विचार याद करें। फिर उत्तर देखें और अगला कार्ड चुनें।",
+    "mr": "आधी विचार आठवा. मग उत्तर पाहा आणि पुढचं कार्ड निवडा."
+  },
+  "profile": {
+    "en": "Choose your app language here. Sign out when you finish on a shared phone.",
+    "hi": "यहाँ ऐप की भाषा बदलें। साझा फ़ोन पर काम के बाद साइन आउट करें।",
+    "mr": "इथे ॲपची भाषा बदला. सामायिक फोनवर काम झाल्यावर बाहेर पडा."
+  },
+  "entry": {
+    "en": "Read your saved reflection. Scroll to compare it with your original words, then go back.",
+    "hi": "अपना विचार पढ़ें। नीचे मूल शब्दों से तुलना करें और वापस जाएँ।",
+    "mr": "विचार वाचा. खाली मूळ शब्दांशी तुलना करा आणि मागे जा."
+  },
+  "reflect": {
+    "en": "Type or tap Dictate. Speak naturally in your language, stop, then review your draft.",
+    "hi": "लिखें या बोलकर लिखें चुनें। अपनी भाषा में बोलें, फिर रोककर मसौदा पढ़ें।",
+    "mr": "लिहा किंवा बोलून लिहा निवडा. तुमच्या भाषेत बोला, थांबवा आणि मसुदा वाचा."
+  },
+  "review": {
+    "en": "Check the language and edit your reflection. Save it to your journal when ready.",
+    "hi": "भाषा जाँचें और विचार संपादित करें। फिर डायरी में सहेजें।",
+    "mr": "भाषा तपासा आणि विचार संपादित करा. मग दैनंदिनीत जतन करा."
+  },
+  "camera": {
+    "en": "Frame the page and tap the centre button. You can also choose photos or paste text.",
+    "hi": "पन्ना सामने रखें और बीच का बटन दबाएँ। फ़ोटो चुन सकते हैं या टेक्स्ट पेस्ट कर सकते हैं।",
+    "mr": "पान समोर धरून मधले बटण दाबा. फोटो निवडा किंवा मजकूर पेस्ट करा."
+  },
+  "crop": {
+    "en": "Drag the corners to frame what you need. Confirm the selection below.",
+    "hi": "कोने खींचकर ज़रूरी हिस्सा चुनें। नीचे पुष्टि करें।",
+    "mr": "कोपरे ओढून हवा तो भाग निवडा. खाली पुष्टी करा."
+  },
+  "paste": {
+    "en": "Paste the lines you want to understand. Continue to choose your language.",
+    "hi": "अंश पेस्ट करें। आगे जाकर भाषा चुनें।",
+    "mr": "उतारा पेस्ट करा. पुढे जाऊन भाषा निवडा."
+  },
+  "language": {
+    "en": "Find your language by name and tap it. The speaker marks spoken replies.",
+    "hi": "भाषा खोजकर चुनें। स्पीकर का निशान आवाज़ वाले जवाब दिखाता है।",
+    "mr": "भाषा शोधून निवडा. स्पीकरचे चिन्ह आवाजातील उत्तरे दाखवते."
+  },
+  "chat": {
+    "en": "Type a question or hold the mic and release to send. Use Live for a hands free conversation.",
+    "hi": "सवाल लिखें या माइक दबाकर बोलें और भेजने के लिए छोड़ें। बातचीत के लिए लाइव चुनें।",
+    "mr": "प्रश्न लिहा किंवा माइक दाबून बोला आणि पाठवायला सोडा. संवादासाठी लाइव्ह निवडा."
+  },
+  "mixer": {
+    "en": "Adjust volume and speed here. Switch captions and spoken replies on or off.",
+    "hi": "आवाज़ और गति बदलें। कैप्शन और बोले गए जवाब चालू या बंद करें।",
+    "mr": "आवाज आणि वेग बदला. कॅप्शन आणि बोललेली उत्तरे चालू किंवा बंद करा."
+  },
+  "word": {
+    "en": "Enter a word and choose a language. Look up its meaning and save it for practice.",
+    "hi": "शब्द लिखें और भाषा चुनें। अर्थ देखें और अभ्यास के लिए सहेजें।",
+    "mr": "शब्द लिहा आणि भाषा निवडा. अर्थ पाहून सरावासाठी जतन करा."
+  },
+  "words": {
+    "en": "Search your saved words. Choose flashcards to practice.",
+    "hi": "सहेजे शब्द खोजें। अभ्यास के लिए कार्ड चुनें।",
+    "mr": "जतन केलेले शब्द शोधा. सरावासाठी कार्ड निवडा."
+  },
+  "cards": {
+    "en": "Guess the meaning and flip the card. Rate how easily you remembered it.",
+    "hi": "अर्थ सोचें और कार्ड पलटें। बताएँ कि याद करना कितना आसान था।",
+    "mr": "अर्थ आठवा आणि कार्ड उलटा. किती सहज आठवले ते सांगा."
+  },
+  "cover": {
+    "en": "Choose a colour and pattern or upload a photo. Save your cover when ready.",
+    "hi": "रंग और डिज़ाइन चुनें या फ़ोटो लगाएँ। फिर कवर सहेजें।",
+    "mr": "रंग आणि नक्षी निवडा किंवा फोटो वापरा. मग मुखपृष्ठ जतन करा."
+  },
+  "discover": {
+    "en": "Choose your reading preferences. Request suggestions and add a book to your library.",
+    "hi": "अपनी पसंद चुनें। सुझाव माँगें और किताब जोड़ें।",
+    "mr": "तुमची आवड निवडा. शिफारसी मागवा आणि पुस्तक जोडा."
+  },
+  "connections": {
+    "en": "Tap either title to read the original reflection. Dismiss a link to hide it.",
+    "hi": "मूल विचार पढ़ने के लिए किसी भी नाम को छुएँ। संबंध हटाकर छिपाएँ।",
+    "mr": "मूळ विचार वाचण्यासाठी नावावर टॅप करा. दुवा लपवण्यासाठी बाजूला ठेवा."
+  },
+  "start": {
+    "en": "Tap the language you want to read. You can change it later in your profile.",
+    "hi": "अपनी भाषा चुनें। बाद में प्रोफ़ाइल में इसे बदल सकते हैं।",
+    "mr": "तुमची भाषा निवडा. नंतर प्रोफाइलमध्ये ती बदलू शकता."
+  },
+  "retry": {
+    "en": "Check the printed language and try again. Scan again to take a clearer photo.",
+    "hi": "पन्ने की भाषा जाँचकर फिर कोशिश करें। साफ़ फ़ोटो के लिए दोबारा स्कैन करें।",
+    "mr": "पानाची भाषा तपासून पुन्हा प्रयत्न करा. स्पष्ट फोटोसाठी पुन्हा स्कॅन करा."
+  },
+  "live": {
+    "en": "Speak when the microphone is listening. Pause for an answer, or end Live to return to chat.",
+    "hi": "माइक चालू होने पर बोलें। जवाब के लिए रुकें या लाइव बंद करके चैट में लौटें।",
+    "mr": "माइक सुरू झाल्यावर बोला. उत्तरासाठी थांबा किंवा लाइव्ह बंद करून चॅटमध्ये परत या."
+  }
+}

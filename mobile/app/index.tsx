@@ -1,3 +1,4 @@
+import { PageGuide } from '../components/PageGuide';
 import { useTour } from '../components/tourContext';
 import { Connections } from '../components/Connections';
 import { Walkthrough, TourProvider, TourControls } from '../components/Walkthrough';
@@ -311,7 +312,22 @@ function ReaderHome() {
         }
       >
         <Brand>
-          <View style={[ui.row, { gap: 8 }]}>
+          <View style={[ui.row, { gap: 5 }]}>
+            {(profile || creating || tab !== 'Home') && (
+              <PageGuide
+                page={
+                  profile
+                    ? 'profile'
+                    : creating
+                      ? 'create'
+                      : tab === 'Journal'
+                        ? 'journal'
+                        : tab === 'Recall'
+                          ? 'recall'
+                          : 'library'
+                }
+              />
+            )}
             {!profile && !creating && (
               <>
                 {tab === 'Home' && <Walkthrough />}

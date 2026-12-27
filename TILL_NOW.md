@@ -2,159 +2,164 @@
 
 *a companion for the curious mind*
 
-**Snapshot:** December 25, 2026 · Sarvam AI Year-End Hackathon · Read More Books track
+**Updated December 27, 2026** · Sarvam AI Year-End Hackathon · Read More Books track
 
-Use this document at the start of a new coding session to recover the product decisions, implementation history and current state. [PRD.md](PRD.md) describes the original product plan. [README.md](README.md) contains the current product preview, installation guide, API contract and network troubleshooting. Where the PRD and this handoff differ, the latest user decisions and actual source code take precedence.
+Use this handoff to recover the product decisions, implementation, deployment and recent verification at the beginning of a coding session. The [PRD](PRD.md) is the original product plan. The latest user instructions and actual source code take precedence. The [README](README.md) is the public overview and setup guide. It includes the latest interface previews and feature SVG icons.
 
-## 1. Product and user intent
+## 1. Product direction
 
-afterword. is an AI-powered reading companion for people reading physical books. The idea came from the difficulty of understanding complex passages and vocabulary, forgetting key learnings, and losing useful insights across disconnected AI conversations.
+afterword. is a reading companion for people who read physical books. Readers should feel at home, with very little friction between opening a book, thinking about it and remembering what they learned.
 
-The product cycle is **Read & Understand → Reflect → Recall → Repeat**.
+**Core cycle — Read → Reflect → Recall → Repeat.**
 
-- **Read & Understand:** photograph or paste a passage, discuss interpretations in a preferred language and capture a short personal takeaway.
-- **Reflect:** speak or write what stayed with the reader and review the resulting note.
-- **Recall:** revisit personally meaningful saved ideas before returning to the book.
-- **Repeat:** make reading and remembering easy without turning it into homework.
+- Reflect is the main entry point at the end of a reading day. Capture long thoughts naturally through Dictate or writing, review and save.
+- Recall is the second core action. Revisit ideas in the reader's own words.
+- Scan a page (Read & understand) is an optional, Google Lens-like reading aid for understanding difficult passages while reading. Difficult word is a separate optional Home action for vocabulary.
+- Each book has its own journal by date or chapter. Connections link meaningful ideas from different books.
+- Keep reader agency central. AI should be friendly and curious, can discuss related ideas naturally, and should respect uncertainty and disagreement.
+- Earlier user decisions removed strict passage-only grounding and a fixed three-turn limit. Preserve natural conversation. Model understanding markers can help signal completion, with manual control available.
+- The user explicitly removed reflection from the Understand flow. Ending passage chat returns to Home. Reflection happens separately at the end of the day. Save only the reader-approved reflection.
+- User requested a multilingual app, step-by-step scanner, large language choices, WhatsApp-like hold-to-speak chat and clear spoken recovery if mobile live playback fails.
 
-Each book has its own journal. The reader can choose chapter-based organization or chapter-free entries by date.
+## 2. Current repository and workflow
 
-### Essential product decisions
+Workspace is `/run/media/aadesh/New Volume D/afterword` on Fedora. Git branch is `main`; HEAD was `afb75a8 reflect feature` at the time of writing. The working tree contains substantial modified and untracked files from the recent changes, including Dictate, guided help MP3s, Pip, feature icons and updated previews. Production has been deployed from local build artifacts independently of Git. Check `git status --short` and `git log -1` before working. Preserve local changes and user-owned environment files. Commits and pushes were not made during the recent deployment.
 
-- Human-first is the central requirement. Ask what the reader thinks before giving an interpretation. Respect their own ideas, uncertainty, disagreement and personal connections.
-- If the reader already understands, allow them to record or type the takeaway directly via Reflect.
-- The AI should feel like a warm one-to-one reading companion. It can explore related ideas and answer questions naturally, using the passage as helpful context.
-- The user explicitly asked to roll back an earlier overly restrictive grounding prompt. Do not reintroduce a rule requiring every reply to cite the passage or forbidding all outside context.
-- The user explicitly removed a fixed three-turn conversation limit. Let the AI recognize understanding, then close naturally. The reader can also finish early or continue when the AI ends too soon.
-- Automatically draft a concise first-person reflection at the end of discussion. Use only the reader's statements and any unsent draft. Save only after the reader reviews and approves the text.
-- Prioritize the polished reading experience for the hackathon. Keep interactions optional, low-friction and simple.
+| Path | Role |
+| --- | --- |
+| `mobile/` | Native Android-first app, Expo Router, React Native |
+| `web/` | Responsive Vite React web app, Tailwind and CSS |
+| `backend/` | Express REST and WebSocket API, MongoDB Atlas, Sarvam integrations |
+| `docs/branding/` | Logo variants, feature SVGs, artwork notes and demo MP4s |
+| `docs/preview/` | Current mobile simulation and browser screenshots plus historical captures |
+| `docs/connections.md` | Connections design, index setup and operations |
+| `web/DEPLOYMENT.md` | AWS production deployment reference |
 
-## 2. Current repository
-
-Workspace on the user's Fedora laptop:
-
-```text
-/run/media/aadesh/New Volume D/afterword
-```
-
-Git remote is the user's afterword repository on GitHub, branch main. The checkpoint when this handoff was written was `6ddfd0d update readme`. Check current Git status and history at the start of the next session. Preserve the existing repository and user edits. Obtain the user's approval before committing or pushing.
-
-```text
-afterword/
-├── README.md              Branded overview, screenshots and setup guide
-├── PRD.md                 Original product requirements
-├── TILL_NOW.md            This handoff
-├── docs/
-│   ├── branding/          Original SVG logo variants and README lockup
-│   └── preview/           Six app preview screenshots
-├── mobile/
-│   ├── app/               Expo Router layout, main app and device smoke checks
-│   ├── components/        Welcome, authentication, journal, reading and voice UI
-│   ├── constants/         Brand theme and supported languages
-│   ├── hooks/             Audio playback and TTS cache
-│   ├── services/          API, live socket, streaming discussion, upload helpers
-│   └── assets/            Supplied book mark, Nunito fonts and Pip mascot
-└── backend/
-    ├── src/               Express, authentication, models and Sarvam integrations
-    └── test/api.test.js   Isolated integration tests
-```
-
-### Technology
+### Stack
 
 | Layer | Technology |
 | --- | --- |
 | Mobile | Expo SDK 58 (~58.1.5), React Native 0.88.2, React 19.3, TypeScript, Expo Router |
-| UI | NativeWind 4, native StyleSheet-based components, Lucide icons, React Native Reanimated, Animated |
-| Native I/O | expo-audio, expo-camera, expo-image-picker, expo-image-manipulator, expo-file-system |
-| Client security | expo-secure-store |
-| Backend | Node.js 24 LTS, Express 5, Zod, Mongoose 9, Multer, ws |
-| Database | MongoDB Atlas (replica set transactions required) |
-| Authentication | Argon2id passwords and opaque, revocable bearer sessions |
-| Development | npm, Fedora Linux, VS Code, physical Android phone with Expo Go |
+| Native UI | NativeWind 4, StyleSheet, Lucide React Native, Reanimated 4, react-native-svg |
+| Native I/O | expo-audio, expo-camera, expo-image-picker, expo-image-manipulator, expo-file-system, expo-secure-store |
+| Web | React 19, TypeScript, Vite 7, Tailwind 3, Lucide, Web Audio and MediaDevices |
+| Backend | Node 24 LTS, Express 5, Zod, Mongoose 9, Multer, ws |
+| Database | MongoDB Atlas with replica-set transactions |
+| Authentication | Argon2id passwords, opaque revocable bearer sessions with seven-day expiry |
+| Hosting | AWS Amplify static web deployment, EC2 Express behind Caddy HTTPS |
+| Dev | npm, physical Android with Expo Go, trusted Wi-Fi or deployed HTTPS API |
 
-No Android Studio, USB connection, prebuild or eject is required for the normal Expo Go workflow.
+Normal Expo Go development does not require Android Studio, USB, prebuild or eject.
 
-## 3. Branding and UI
+## 3. Branding and UI system
 
-- Application name **afterword.**
-- Tagline **a companion for the curious mind**
-- Primary Deep Forest `#26372F`, Paper background `#F1EFE6`, Muted Forest secondary text `#536359`.
-- Nunito Bold for headings and Nunito Regular for body text. The fonts are bundled with their license.
-- The original brand kit was supplied as `/home/aadesh/Downloads/afterword-brand-kit.zip`, with separate SVG/PNG logo uploads. Required assets are already copied into the repository. Prefer the supplied open-book mark and outlined SVG paths.
-- Pip is the illustrated owl with glasses holding a book, stored at `mobile/assets/images/reading-owl.png`. The welcome screen has a randomly selected original motivational reading quote, quote refresh and a subtle floating animation.
-- The design uses rounded solid-color cards, generous spacing, visible actions, readable labels and dark forest/sage/cream surfaces. Use the existing palette and shared controls. Most button touch targets are at least 48 dp, with primary actions generally 54 dp.
-- The original user-supplied interface concept showed a current-book dashboard, understand, reflect and recall screens and bottom navigation. The implemented UI follows that general direction.
-- Preserve reduced-motion support, safe areas, permission/error feedback and compact phone layouts.
-- README screenshots are simulated mobile previews of the implemented screens, using illustrative reading data and mock AI responses.
+- Name **afterword.**, tagline **a companion for the curious mind**. Keep the full lowercase wordmark and period visible. The user reported the wordmark getting clipped, so check the header on compact screens.
+- Existing open-book logo and outlined variants are in `docs/branding/`. The original supplied zip was at `/home/aadesh/Downloads/afterword-brand-kit.zip`; the repository already contains the necessary assets.
+- Current palette uses forest green `#214C3B`, deep forest `#26372F`, warm paper `#FAF8F0`, muted secondary `#526358` and sage/ochre/terracotta accents. Lora Medium/Regular/Italic for display and reading; Nunito Bold/Regular for labels and controls. Fonts are bundled.
+- Large intuitive cards, rounded panels, safe areas, responsive spacing, visible actions, reduced motion, and clear feedback for errors/permissions. Preserve the book cover editing affordance and navigation.
+- Shared current-book landscape is `web/public/hills.webp` and `mobile/assets/images/hills.jpg` (decorative countryside).
+- Pip is now a solid, flat-color SVG owl mascot with oversized glasses, green feathers and a red book. The user wanted an expressive mascot with positive reading prompts. It appears on first language selection, Welcome and Home. The earlier AI-generated owl and reading-nook files were removed from both clients.
+- Canonical drawing is `web/public/pip.svg`. `mobile/assets/pip.json` holds the same SVG string for the shared `mobile/assets/usePip.ts` hook. Use `web/src/components/Pip.tsx` and `mobile/components/Pip.tsx`. The web has layered CSS breathing/head motion; native has Reanimated breathing/hop. Tap for a cheerful expression and another localized speech bubble. Prompts cycle on interaction rather than a timer.
+- When editing Pip, refresh the JSON using the command in [reader-art.md](docs/branding/reader-art.md). Both clients work with bundled assets. Respect reduced motion.
+- README now has ten color-matched Lucide-based feature SVGs in `docs/branding/features/`, the mascot, live site link, demo links and thirteen refreshed screenshots in `docs/preview/`. App screenshots render the current native components in a browser simulator; web screenshots are from the built web app with sample data. Old illustrative captures still exist for history. Demo MP4s are [Read and understand](docs/branding/read-and-understand-demo.mp4), [word library](docs/branding/word-library-demo.mp4), [book suggestions](docs/branding/book-suggestions-demo.mp4) and [Connections](docs/branding/connections-demo.mp4). These predate some latest interface revisions.
 
-## 4. Implemented app experience
+## 4. Current reader experience
 
 ### Onboarding and accounts
 
-The initial welcome screen shows Pip and a quote, then opens sign-in/sign-up. Account forms have explicit mode switching, visible submit buttons, password visibility and validation. The password minimum is 15 characters. A development-only Device checks route exercises camera, audio, gallery and backend health.
+App language selection comes before Welcome. English, Hindi and Marathi are supported for the interface. Save the selection locally and allow changing it through Account. Keep the app locale independent of passage language, detected reflection language and the reader's preferred reading language.
 
-The app restores a secure session where available. Account view supports signing out. The backend already implements secure password storage and bearer authentication, so future features should use the existing session token and ownership checks.
+Welcome shows the interactive Pip mascot, motivational copy and Start reading / Sign in. Registration and login are explicitly switchable. Password minimum is 15 characters. The app restores a secure session when available. Native uses SecureStore; web uses localStorage for the bearer token (see `web/src/App.tsx`). Existing auth and ownership checks apply to all new features. A native development-only device-check route exercises camera, gallery, audio and health.
 
-### Books and navigation
+### Home, Library and Journal
 
-Home prominently displays the current book, number of saved reflections, book switching and three actions. Bottom navigation offers Home, Library, Journal and Recall. Create Book supports title, optional author, and chapter/date grouping. Journal entries can be opened to see saved notes, original reader words and passage. Chapter names can be reused from prior entries or supplied when saving.
+Home is intentionally simple. A current-book card shows cover/title/author, reflection count, Switch book and Pip with a speech bubble. Four visible actions:
 
-### Read & Understand (current main feature)
+1. **Reflect** — primary forest-green tile.
+2. **Recall** — primary sage tile.
+3. **Scan a page** — optional understanding tool.
+4. **Difficult word** — optional reading tool.
 
-1. Choose a book, open Read & Understand.
-2. Select printed language and photograph pages, select from the gallery (up to five total) or paste text. Images are compressed to JPEG and capped at 4 MB per upload. Extract text using Document AI, then correct the passage manually.
-3. Tap Use this passage. Choose conversation language independently of printed language using the searchable language picker.
-4. The companion begins by asking what the passage means to the reader.
-5. Send text, a recorded voice message (up to 28 seconds), or start Live for hands-free discussion.
-6. Conversational responses stream into the chat. Each response uses the passage and the eight most recent reader/assistant exchanges. The full set of reader turns remains available locally for the reflection. The conversation itself is not persisted as a separate chat record.
-7. When the AI recognizes that the reader understands, it gives a closing thought and the app drafts a short reflection. Finish early, Keep discussing, and Use my words provide manual control.
-8. Review the note, edit it, optionally select or name a chapter, then save. The entry includes the passage, the reader's original words and the approved note. The UI caps the reviewed note at 800 characters.
+Bottom navigation order on mobile and compact web is Home, Journal, Recall, Library (rightmost per user request, since the first three are book specific). Desktop web uses the same order in its top bar. Books can be added, switched, edited and removed. Create Book accepts title, optional author, grouping by date/chapter and a cover. Cover editor offers 8 palettes, 6 geometric styles and cropped photos. Journal lists and searches saved entries, opens approved notes and original words, and shows Connections.
 
-The AI completion protocol is described below. There is no fixed number of turns. The total reader input currently has a 12,000-character limit, and the passage limit is 20,000 characters.
+### Reflect and Dictate
 
-### Live conversation
+1. Open Reflect directly from Home.
+2. Type freely or tap Dictate to start a long continuous recording. The transcript appears in the editable draft. Stop dictation to drain final transcript results.
+3. Spoken language is detected automatically by Sarvam Dictate; short code switches should not overwrite the dominant language of a longer reflection. The UI allows reviewing and changing the detected language.
+4. Review the note and original words, optionally name a chapter, correct text and save. Save uses the selected reflection language without changing the app locale or forcing a global reading preference change.
+5. The journal entry uses the reader's original and approved note. The note/original cap is 12,000 characters. Draft errors retain the written/transcribed content for retry.
 
-Tap Live, grant permission and wait for Listening. The app streams mono 16-bit PCM at 16 kHz through the authenticated backend WebSocket to Saaras. The app displays partial captions, automatically detects the end of an utterance using Sarvam VAD, sends the final transcript to the chat model and plays the spoken reply through Bulbul in supported languages. The mic stops during AI playback to avoid feedback and restarts afterward. Interrupt allows the reader to take the next turn early. End requests the reflection early. Back exits live mode into chat. Backgrounding the app cancels live mode. Silence for about 20 seconds stops listening. Text/voice message fallback is available, and partial text can be recovered for retry.
+Native `hooks/useDictation.ts` uses an authenticated auto-language socket and 16 kHz mono int16 streaming via expo-audio. It merges turns by utterance index, preserves finalized turns, scores detected languages by transcript length, waits for `done` after sending `end` and releases recording on background/unmount. Session limit is approximately 29 minutes client-side, 30 minutes server-side. Web `components/Dictate.tsx` does equivalent PCM streaming with Web Audio. It exchanges its bearer token for a short-lived WebSocket ticket first. This enables longer reflections beyond the old 28-second clip workflow.
 
-The live UI has a waveform driven by actual microphone samples, and playback samples when device-supported. Green indicates listening and terracotta indicates speaking. The animation respects reduced motion.
+### Scan a page and Understand
 
-### Reflect
+1. Tap Scan a page and open the camera immediately. Skip the first printed-language selection. Gallery supports up to five pages; paste is available.
+2. Quick freeform crop with corner controls, confirm the selection. Use compressed images and automatic Document AI extraction in the background. There is no separate Extract passage action. If extraction fails, retry with a clearer photo or select printed language from the retry screen. Large extracted text can be edited before continuing.
+3. Show a dedicated searchable language-choice screen with large buttons and speaker indicators.
+4. Open chat with Pip, using the passage as context. Type or hold the microphone to speak and release to send. Replies can be replayed in supported languages. On mobile, Live is also available.
+5. Finish the discussion and return to Home. The Understand flow no longer requests or saves a reflection.
 
-A direct, chapter/date journal flow for readers who already know what they want to capture. Type or record up to 28 seconds per clip, transcribe, edit and append further clips if needed. Review the reader's text and save it. Direct Reflect currently uses the reader's text for the reviewed note; the discussion-based AI reflection drafting is in Read & Understand.
+The passage cap is 20,000 characters. Reader input limit is 12,000 characters. NDJSON streamed discussion supports ongoing dialogue without a fixed turn count. The model may signal understanding with a leading `[[UNDERSTOOD]]` marker; server strips it and emits `{"done":true,"understood":true}`. This marker must stay out of UI/audio. Existing API action `polish` remains for compatible callers; its writer input consists of reader words, not assistant interpretations. The prior flow automatically drafted a reflection after chat, but the current UX separates those actions.
 
-### Recall
+### Mobile Live and playback recovery
 
-Basic reveal-based review works for existing saved entries in the selected book. The reader sees the source passage or recall prompt and can reveal the saved reflection. Previous/next navigation supports revisiting entries. This is the current foundation for knowledge retention. Personalized AI recall questions, vocabulary flashcards, audio recaps and active spaced-repetition scheduling remain future work.
+Mobile Live uses authenticated Saaras real-time 16 kHz mono PCM with VAD, partial and final captions, reactive waveform, interruption, mic stop during spoken replies, and restart after playback. Back or End returns to text chat. Backgrounding cancels the session. A silence timeout avoids endless listening. Mixer offers volume, pace, microphone check, captions and spoken reply settings.
 
-## 5. Sarvam integrations
+If playback stalls or fails, return to chat with visible localized guidance and a previously generated Sarvam Bulbul recording in a supported language. Respect mute. Prefer these bundled recovery clips over device-generated TTS. Avoid playing guided narration into an active microphone. Web supports typed and hold-to-speak chat, replay, volume/pace controls and the saved recovery audio; hands-free mobile Live is not currently a web feature.
 
-The user's API key is already configured locally in the backend environment, and credits were limited during development. Avoid unnecessary live calls. Prefer mocks for routine validation and use real API calls sparingly.
+### Recall and vocabulary
 
-| Sarvam product | Integration | Usage |
-| --- | --- | --- |
-| Sarvam 105B | `sarvam-105b-conversations`, POST `/v2/chat/completions` | Contextual chat and concise first-person reflection |
-| Token Factory | LLM inference for Sarvam 105B | Hackathon submission product |
-| Saaras | `saaras:v4`, POST `/speech-to-text` | M4A clip transcription |
-| Saaras real-time | `saaras:v4`, `wss://api.sarvam.ai/speech-to-text-realtime/ws` | Live PCM transcription, partials and final utterances |
-| Bulbul | `bulbul:v4-flash`, POST `/text-to-speech` | Conversational spoken replies and prompt playback |
-| Document AI | POST `/doc-ai/v1/job/parse`, status polling and results | Ordered passage text from photographed pages |
+Recall shows a prompt/source and lets the reader reveal the saved thought, then move previous/next or open the original note. Existing review is reveal-based (native flip-card motion). Do not describe generated personalized recall questions or a complete spaced repetition scheduler for reflections as shipped.
 
-**Hackathon product selection:** Sarvam 105B, Token Factory, Saaras, Bulbul, Document AI. Saaras real-time is the same Saaras product. Dictate has not been integrated. Neither Voice Agents nor standalone Sarvam Translate/Mayura has been integrated.
+Difficult word from Home opens a lookup sheet. Choose target language; cache-first shared base meaning and translations reduce credits. Save a word to the private word library, search or delete saved words, and practise flashcards with `again` / `got_it` mastery. Token Factory Gemma 4 generates definitions; Mayura / Sarvam Translate translate into supported reading languages. The word library and spaced flashcards are already implemented on mobile and web.
 
-Official documentation references:
+### Discover books
 
-- [Sarvam API index](https://docs.sarvam.ai/)
-- [Document AI parse](https://docs.sarvam.ai/api-reference/doc-ai/job/parse)
-- [Speech transcription](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe)
-- [Real-time transcription](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe/realtime/ws)
-- [Text-to-speech](https://docs.sarvam.ai/api-reference/text-to-speech/convert)
-- [Voice catalog](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices)
+Library → Discover shows preferences (genre, mood, length, optional prompt) and recommendations via Sarvam 105B and Open Library live search tool calling. Use the reader's library and reflections as context, validate returned bibliographic links and provide one-tap add to library. Recommendation latency and provider errors need appropriate feedback. Both clients have the Discover UI.
 
-Consult official docs before changing model names, payloads or language support.
+### Connections
+
+Save a reflection and background work extracts a standalone insight with concepts and keywords. EmbeddingGemma 2 (768 dimensions) generates a vector. MongoDB Atlas searches other books belonging to the same reader. Optional Sarvam Prism evaluates retrieved pairs before Sarvam 105B validates and explains meaningful relationships. Cards display in Journal; readers can open either source and dismiss links permanently.
+
+Important implementation decisions:
+
+- Commit the reflection first. Connection discovery is asynchronous, retryable and does not block reading or saving.
+- Atlas Vector Search index `reflection_similarity` on `items` uses cosine similarity with filters for owner, book and kind. See [Connections setup](docs/connections.md) for exact index JSON.
+- Fallback uses concept/keyword Jaccard overlap when embeddings or vector retrieval fail or return no hits. Low similarity alone does not trigger fallback. A legitimate result can be zero connection cards.
+- Prism is optional via `CONNECTION_PRISM=true`; if it fails, continue to the mandatory 105B relevance check. Current production Prism enablement and Atlas index readiness have not been reverified.
+- Defaults include `CONNECTION_VECTOR_MIN=0.8`, `CONNECTION_CONCEPT_MIN=0.15` and `CONNECTION_PRISM_MIN=0.65`. Discovery is serial per owner within the process, with stored pending/processing/done/failed states. Editing invalidates source links; deletion removes linked cards. A feed request/new save resumes pending work.
+- A newly saved note may also enqueue one older unprocessed reflection; there is no immediate full-account re-embedding.
+- Backend suite verifies private ownership, retry and source invalidation with simulated providers. Provider credits can be consumed by real saves.
+
+## 5. Narrated walkthroughs and localization
+
+User specifically requested Sarvam Bulbul audio, highlighted buttons on Home, walkthroughs for every page and saved Bulbul recovery audio. Home offers eight narrated onboarding steps highlighting real controls on mobile. Web has an eight-step audio tour dialog. Headphone buttons on the individual screens give contextual audio and text. No need to ask the AI for narration during normal use.
+
+The shared source files in `mobile/assets/guide/` are `script.json` (Home), `pages.json` (25 page guides with English/Hindi/Marathi scripts), `web.json` (browser-specific chat and mixer scripts), `recovery.json` and bundled MP3s. Web uses Vite asset imports, with audio loaded on demand; native bundles clips through `mobile/constants/pageAudio.ts` and `playback.ts`. The six web-specific recordings avoid references to mobile-only Live controls. Page guide coverage includes welcome/auth/setup, create/library/journal/recall/account, saved entries, reflect/review, camera/crop/paste/retry/language, chat/mixer/live, word/library/flashcards, covers/discover/connections. Only show relevant guidance for the screen and platform.
+
+Generate missing clips from `backend/` using `node --env-file=.env scripts/guide.mjs` with FFmpeg and available Sarvam credits. Existing files are skipped. Change the text and move the old clip out if regenerating one. The generation uses `bulbul:v4-flash`, explicit speakers, WAV source and MP3 output. Never hardcode the API key.
+
+## 6. Sarvam integrations and product categories
+
+| Integration | Actual usage |
+| --- | --- |
+| Sarvam 105B Conversations (`sarvam-105b-conversations`) | Streaming passage discussion, legacy polish |
+| Sarvam 105B (`sarvam-105b`) | Discover recommendations, insight extraction, validation and explanations for Connections |
+| Token Factory Gemma 4 (`gemma4`) | Difficult word definitions |
+| Token Factory EmbeddingGemma 2 (`embeddinggemma-2`, `/v2/embeddings`) | Insight vectors for Connections |
+| Sarvam Prism (`sarvam-prism`, `/v2/systemone`) | Optional relevance scoring for candidate insight pairs |
+| Saaras v4 | Recorded voice transcription and real-time Live |
+| Sarvam Dictate (`dictate-v1`, `/v2/dictate/ws`) | Long editable reflection dictation with automatic language detection |
+| Bulbul v4 Flash | Text-to-speech replies and saved guide/recovery recordings |
+| Sarvam Document AI | Extract text from photographed pages |
+| Mayura / Sarvam Translate | Translate and cache word meanings |
+
+Token Factory models and Saaras real-time should be represented honestly when counting product categories. Prism integration is implemented but optional. Voice Agents is not integrated. Use existing Sarvam credentials and minimize real provider usage due to limited credits. For current product APIs consult [Sarvam official documentation](https://docs.sarvam.ai/) before changes.
 
 ### Languages and speech quality
 
-Both mobile and server define the 23 supported language codes. Keep `mobile/constants/languages.ts` and `backend/src/languages.js` in sync.
+Mobile, web and server define the 23 supported language codes. Keep `mobile/constants/languages.ts`, `web/src/lib/languages.ts` and `backend/src/languages.js` in sync.
 
 Bulbul supports spoken replies in Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu. Also available for scan/transcription and text replies are Assamese, Bodo, Dogri, Kashmiri, Konkani, Maithili, Manipuri, Nepali, Sanskrit, Santali, Sindhi and Urdu. The picker shows local language names and speaker icons. For languages with written replies only, Live displays the text and offers My turn.
 
@@ -162,62 +167,42 @@ Odia uses `od-IN` for standard transcription/TTS and `or-IN` for real-time trans
 
 The original default Bulbul voice sounded slow and unnatural to the user. The implementation selects language-specific conversational/companion voices, uses temperature 0.35, preprocessing, 24 kHz WAV and adjustable pace of 1×, 1.1× (default), or 1.25×. Replies are short in voice mode. Each message has a replay control where spoken output is supported. Audio is cached by text, language and pace during the entry to reduce credits.
 
-## 6. Important implementation details
-
-### Mobile files
+## 7. Implementation map and API
 
 | File | Responsibility |
 | --- | --- |
-| `app/index.tsx` | App state, authentication, loading books/entries, tabs and reading modal |
-| `components/Reading.tsx` | Passage capture, clip transcription, typed/live chat, reflection drafting, review and save |
-| `components/LiveTalk.tsx` | Live conversation lifecycle, permissions, automatic listening/playback turns, interruption and cancellation |
-| `services/live.ts` | Authenticated socket, PCM input, partial/final transcript messages |
-| `components/VoiceWave.tsx` | Volume-responsive waveform of mic/audio |
-| `hooks/useSpeech.ts` | Audio player, native playback completion, voice request, pace and temporary file cache |
-| `services/journal.ts` | API calls, pagination, types, abortable streamed discussion parsing |
-| `services/upload.ts` | Binary multipart upload body construction for Expo Go |
-| `services/api.ts` | API base URL, trusted LAN HTTP policy and authenticated WebSocket URL |
-| `components/LanguagePicker.tsx` | Searchable language dropdown |
-| `components/JournalHome.tsx` | Dashboard, bottom navigation and basic recall |
-| `components/LibraryViews.tsx` | Library, create book, journal entries, account and entry detail |
-| `components/JournalUI.tsx` | Shared controls, palette, motion and responsive page |
-| `components/Welcome.tsx`, `AuthView.tsx` | Onboarding and account access |
-| `constants/theme.ts`, `constants/languages.ts` | Brand and language configuration |
+| `mobile/app/index.tsx` | Session, books, tabs, account, overlays and reading entry points |
+| `mobile/i18n.tsx`, `web/src/i18n.tsx` | Localized interface and first-launch language |
+| `mobile/components/JournalHome.tsx`, `web/src/components/MainViews.tsx` | Home actions, Recall and navigation/views |
+| `mobile/components/LibraryViews.tsx`, `web/src/App.tsx` | Library/journal/account, create and edit entry/book flows |
+| `mobile/components/Reading.tsx`, `web/src/components/ReadingModal.tsx` | Current reflect and understand flows |
+| `mobile/components/PassageScanner.tsx`, `web/src/components/PassageScanner.tsx` | Camera/gallery/paste/crop/extraction/language |
+| `mobile/hooks/useDictation.ts`, `web/src/components/Dictate.tsx` | Continuous dictation |
+| `mobile/components/LiveTalk.tsx`, `VoiceWave.tsx`, `AudioMixer.tsx` | Native live speech lifecycle and sound controls |
+| `mobile/hooks/useSpeech.ts`, `web/src/lib/playback.ts` | Speech playback and recovery |
+| `mobile/services/api.ts`, `journal.ts`, `upload.ts`, `web/src/lib/api.ts` | API, streaming, auth/session transport, multipart |
+| `mobile/components/Walkthrough.tsx`, `PageGuide.tsx`, `web/src/components/Walkthrough.tsx`, `PageGuide.tsx` | Tour and contextual help |
+| `mobile/components/WordBubble.tsx`, `WordLibrary.tsx`, `web/src/components/WordTools.tsx` | Word lookup and cards |
+| `mobile/components/BookSuggestions.tsx`, `web/src/components/DiscoverModal.tsx` | Discover |
+| `mobile/components/Connections.tsx`, `web/src/components/Connections.tsx` | Connection feed |
+| `backend/src/server.js`, `app.js`, `auth.js`, `models.js` | Startup, security, schemas and storage |
+| `backend/src/reading.js`, `live.js`, `dictationTicket.js` | AI routes and PCM sessions |
+| `backend/src/vocab.js`, `suggestions.js`, `connections.js` | Feature-specific AI and storage |
+| `backend/test/api.test.js` | Isolated integration tests |
 
-### Backend files and API
+### API and persistence
 
-- `src/server.js` connects to Atlas, verifies transaction topology, creates indexes, starts Express and attaches the WebSocket server.
-- `src/app.js` creates Express, checks HTTP/HTTPS transport, validates inputs, authenticates private routes and implements books/profile/items.
-- `src/auth.js` handles registration, login, session lookup and revocation.
-- `src/models.js` owns the Mongoose schemas and indexes.
-- `src/reading.js` implements Sarvam parse, transcribe, speak and discuss. It holds the active conversational and reflection system prompts.
-- `src/live.js` authenticates WebSocket upgrades, handles one utterance per connection, relays PCM and captions with limits and closes upstream when the client disconnects.
-- `src/languages.js` holds language names and Bulbul speaker mappings.
+- `GET /health` is public. Private routes require a bearer token, or the approved browser dictation ticket for WebSocket upgrades.
+- `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/logout-all` and `GET/PATCH /me`.
+- `GET/POST /books`, `PATCH/DELETE /books/:book`; list/create items at `/books/:book/items`, read/update/delete by item ID.
+- `POST /reading/parse`, `/reading/transcribe`, `/reading/speak`, `/reading/discuss`, `/reading/suggestions`, `/reading/words/lookup`.
+- `POST /reading/dictate-ticket` returns a 30-second, single-use ticket for browser dictation. The WebSocket connects to `/reading/dictate/auto` with the ticket as subprotocol. Native sends Authorization in the WebSocket handshake. Fixed-language dictation paths remain supported. Wait for ready, send 16 kHz mono int16 PCM, send `end`, wait for `done` before closing.
+- `WS /reading/live/:language` authenticates one live utterance and relays PCM and partial/final captions. Server checks payload shape, duration and rate.
+- `GET/POST /words`, `PATCH/DELETE /words/:word`; `GET /connections`, `DELETE /connections/:id`, `POST /connections/retry`.
 
-HTTP routes include `/health`, `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/logout-all`, `/me`, `/books`, `/books/:book/items` and item detail/edit/delete. AI routes are `POST /reading/parse`, `/reading/transcribe`, `/reading/speak` and `/reading/discuss`. Socket path is `/reading/live/:language`. All private routes require a bearer token.
+MongoDB stores Reader, Session, Book, Item plus vocabulary/cache and connection records. Reader email is unique and lowercased; passwords use Argon2id. Session token digest is SHA-256 with seven-day expiry and TTL. Item ownership, kind, book and clientId are immutable. Supported kinds are quote, vocabulary, insight and reflection. The current reflection saves use original words, language, chapter optional, and approved note/language. Connection metadata lives on source items and separate pair cards. API validates requests with Zod, owner-scopes queries, uses transactions for cascading book deletion and prevents duplicates with client-generated IDs. Update conflicts use version checks. Keep existing security constraints and rate limiting. The web client stores its bearer in browser localStorage; the mobile client uses native SecureStore. Production requests require HTTPS through the expected reverse proxy and configured CORS origin.
 
-### Automatic conversation completion
-
-The backend asks the conversational model to respond naturally and decide when understanding seems clear, irrespective of turn count. If appropriate, it prefixes its closing reply with the exact marker `[[UNDERSTOOD]]`. The server strips that leading control marker, including when it arrives across streamed tokens, and sends NDJSON deltas followed by `{"done":true,"understood":true}`. Normal ongoing replies end with `understood:false`. The marker should never appear in the UI or audio.
-
-`streamDiscussion` returns `{ assistant, last }`. `Reading.tsx` records the final exchange and requests a draft only after the last reader turn is available and live playback has ended or been interrupted. For drafting, call the same discuss route with action `polish` and concatenate reader messages plus any unsent thought. The assistant's interpretations are excluded from the input. The separate writer prompt preserves uncertainty and the reader's voice in up to 60 words. Review remains mandatory before persistence.
-
-The entire chat is held in screen state, so use the existing state lifecycle when extending these flows. Closing based on understanding is a model judgment and must be tested with varied real conversations.
-
-### MongoDB models and security
-
-| Model | Main fields and purpose |
-| --- | --- |
-| Reader | Unique lowercased email, private password hash, preferred language, currentBook |
-| Session | Reader owner, unique SHA-256 token digest, seven-day absolute expiry and TTL |
-| Book | Immutable owner, title, author, organization (date/chapter), hidden revision |
-| Item | Immutable owner/book/clientId/kind, original words, language, optional chapter/page/passage/word, approved content, optional recall prompt, dueOn and stage |
-
-Supported item kinds are quote, vocabulary, insight and reflection. The current mobile reading flow saves reflection items. Fields for explanation, example, translation, note, learning and personalInsight exist in the approved subdocument. The prompt and scheduling fields provide groundwork for later Recall.
-
-Ownership is checked on server-side queries, not trusted from the mobile payload. Writes use Zod schemas, immutable identifiers and parent contention/transactions. Book removal cascades child removal and clears the active book. Client-generated UUIDs make retries idempotent. Item edits use optimistic concurrency and reset any obsolete recall metadata. Credentials are hashed using Argon2id. Session tokens are opaque random values stored on the client via SecureStore; only digests are persisted in MongoDB. Login and AI routes are rate-limited.
-
-## 7. Run locally on Fedora and physical Android
+## 8. Run locally on Fedora and physical Android
 
 Node 24 LTS and npm are expected. Run `npm ci` in both backend and mobile if dependencies are missing. Existing local environment files should be preserved.
 
@@ -259,7 +244,46 @@ Scan the QR code using the matching Expo Go SDK. npm start launches Expo Go with
 
 Check `/health` at the laptop LAN URL and Metro's `/status` from the phone browser. Default ports are 3000 and 8081. If the phone cannot reach one, check VPN/client isolation, IP, and Fedora firewalld's active Wi-Fi zone. See README for the exact temporary firewall commands. If using a deployed API, set an HTTPS URL, disable the LAN flags and ensure the reverse proxy forwards WebSocket upgrades and Authorization. The backend always requires HTTPS for production private routes. LAN cleartext is an explicit trusted-network development setting.
 
-## 8. Past issues and fixes to retain
+### Web development
+
+From the repository root:
+
+```bash
+cd web
+npm ci
+VITE_API_URL=https://13.204.79.251.nip.io npm run dev
+```
+
+Open the Vite URL (default port 5173). For local backend development use `VITE_API_URL=http://127.0.0.1:3000` and the development transport settings. Web also uses shared assets under `mobile/assets/`. Keep Vite configuration allowing those resources and dedupe React. Do not put credentials in VITE_* or Expo public variables.
+
+## 9. Production deployment status
+
+**Live web:** https://main.d1qqoazg8nggk2.amplifyapp.com
+
+**API:** https://13.204.79.251.nip.io · **Health:** https://13.204.79.251.nip.io/health
+
+The latest web release is AWS Amplify manual deployment **job 5**, status **SUCCEED**, verified Dec 27, 2026. It contains the solid Pip SVG, speech bubbles, updated opening screens, automatic browser dictation and contextual audio guides. The backend was deployed earlier in the session with Dictate and one-time browser ticket support. EC2 service was active, health returned `{"ready":true}`, unauthenticated ticket requests returned 401, and CORS preflight from the main site returned 204 with the allowed origin. No backend restart was needed for the mascot-only update.
+
+| Resource | Value |
+| --- | --- |
+| AWS region | ap-south-1 (Mumbai) |
+| AWS account | 052750483450 |
+| Amplify app / branch | d1qqoazg8nggk2 / main |
+| EC2 | afterword-backend, i-06f8695655a8f4396, t3.micro |
+| API host | 13.204.79.251.nip.io, ephemeral public IP |
+| Backend location | /opt/afterword/backend |
+| Systemd | afterword-api.service and caddy.service |
+| SSH key location | ~/.ssh/afterword-ec2.pem (private, never expose contents) |
+
+See [web/DEPLOYMENT.md](web/DEPLOYMENT.md) for complete commands and environment names. Amplify uses manual zip uploads, not Git-triggered deploys. For frontend updates, run `VITE_API_URL=https://13.204.79.251.nip.io npm run build` in web, zip the contents of dist (index.html at archive root), create deployment, upload to the presigned URL and start deployment in ap-south-1. Poll job status until SUCCEED and compare live bundle/assets against local files. Verify API health.
+
+Important hosting fix: the original SPA rewrite excluded JS/CSS/images but omitted MP3. Amplify returned index.html with HTTP 200 for walkthrough audio. The rule now contains `mp3` in its static extensions. Deployment job 4 republished to refresh the CDN after fixing the rule. Job 5 verified the live bundle `index-B-wePzPY.js`, `pip.svg`, and Marathi reflect MP3 byte-for-byte. Do not remove MP3 from the exceptions.
+
+For backend changes, verify the target account/server, back up the existing source, preserve production .env and service settings, upload the tested backend source/package files and restart afterword-api. Install production dependencies when package files change. The earlier Dictate deployment created backup `/opt/afterword/backup.cWP0lK`. Keep MongoDB and Sarvam secrets server-side. The public IP may change when the EC2 instance is stopped/started. See deployment docs for Caddy, CORS, HTTPS and port rules.
+
+README and TILL_NOW updates are local repository documents. They do not require redeploying the website. No APK or app-store release was published during this session.
+
+## 10. Past issues and fixes to retain
 
 | Symptom | Cause/fix |
 | --- | --- |
@@ -270,19 +294,27 @@ Check `/health` at the laptop LAN URL and Metro's `/status` from the phone brows
 | USB-only workflow | Standard npm start now launches Expo Go with LAN HTTP API configuration. |
 | Fixed conversation endpoint | Replaced the three-turn rule with the model's understanding-based closing signal. |
 | Overly restrictive conversation | Restored warm, flexible discussion with gentle grounding. |
+| Live playback stalls | Exit to chat with a localized visible message and saved Bulbul recovery audio; release microphone/player appropriately. |
+| Long reflections cut off by clip limit | Use continuous Sarvam Dictate; wait for final server drain and preserve text on interruption. |
+| Wrong reflection language / code-switch | Automatic detection with transcript-length weighting; review before save. |
+| Browser cannot set WebSocket Authorization | Exchange the bearer for a short-lived single-use subprotocol ticket. |
+| Audio URL returns HTML despite 200 | Exclude MP3 from Amplify SPA rewrite, republish and compare actual bytes. |
+| Pip / wordmark clipped or illustrations stale | Check responsive sizing, use consistent bundled SVG mascot for all entry screens. |
+| Documentation previews out of date | Capture the current interface using sample data, label simulated native previews and verify asset paths. |
 
-## 9. Verification performed and limits
+## 11. Verification history and outstanding checks
 
-During earlier sessions the user confirmed page extraction and the original corrected discussion/polish worked after reloading. MongoDB Atlas startup and LAN health were checked against the configured backend and returned ready. The real Sarvam real-time WebSocket handshake returned `session.begin` without audio payload. The following are historical validation results and should be rerun after new implementation changes.
+These are observed historical checks, not a guarantee for future changes.
 
-- Backend suite passed 10/10 tests, using a temporary replica set and mocked REST/WS Sarvam providers. Includes authentication/revocation, ownership, idempotent writes, HTTPS/LAN policy, throttling, multilingual voice settings, streamed control markers and live PCM relay.
-- Mobile TypeScript and ESLint passed after the adaptive completion change.
-- Android Expo/Hermes exports passed during the prior live voice/reflection iterations. After the latest adaptive completion change, TypeScript, lint and simulated UI flows were checked. Run export again when bundling future changes.
-- Expo Doctor previously passed 20/20 before subsequent feature updates.
-- Browser-based simulated mobile previews tested onboarding, language switching, voice/typed chat, interruption, early finish, automatic reflection, five-turn completion, resume/continue, saving, recall and multiple screen sizes. These previews used mocks and do not prove physical microphone/speaker behavior.
-- The current README previews were refreshed from simulated app screens. Their SVG sources and image paths were validated.
+- Backend test suite passed **16/16** in the latest backend iteration. Temporary MongoDB replica set and mocked Sarvam REST/WS providers cover authentication, private records, idempotency, CORS/HTTPS, throttling, streamed discussion, multilingual voice, live PCM, dictation ticket single-use and final drain, vocabulary caching, Connections isolation/retry/deletion and browser WAV uploads.
+- Real Marathi dictation against the provider was exercised during development. Browser UI test used fake microphone and mocked WS events, verified Marathi selected at review. Actual browser microphone dictation against the production deployment remains unverified.
+- Mobile TypeScript and targeted ESLint passed. Native Android Expo/Hermes export passed after the latest mascot update. Previous iOS/Android exports passed before that iteration. Expo Doctor passed 20/20 in an earlier iteration; rerun it after dependency changes.
+- Web TypeScript/Vite production builds passed. Chrome tests with sample data verified eight Home guide steps, voice hold WAV, audio recovery fallback, dictation language review, and Pip click/speech prompts at widths 320, 375, 768 and 1280 in different iterations. Browser checks used simulated microphone input and mock responses.
+- The deployed JavaScript bundle, Pip SVG, sample narration MP3 and API health were verified after job 5. The live API returned healthy.
+- README refreshed with thirteen screenshots (three mobile-component previews and ten web captures including desktop, responsive Reflect/Review/Recall, language, chat, words, library and tour), ten feature SVG icons and mascot. All referenced image paths resolve and SVGs parse.
+- Earlier physical device tests confirmed page extraction and earlier chat/polish after reloading. Do not presume the rewritten scanner/live/dictate works on every device without real testing.
 
-Recommended commands:
+Useful checks:
 
 ```bash
 cd backend
@@ -293,26 +325,25 @@ npm test
 cd mobile
 npm run typecheck
 npm run lint
-npx expo install --check
-npx expo-doctor@latest
 npx expo export --platform android
 ```
 
-The backend tests require local sockets and a disposable MongoDB replica-set binary. They do not need real Atlas credentials or Sarvam credits. A sandbox may require approval to bind local ports.
+```bash
+cd web
+npm run typecheck
+VITE_API_URL=https://13.204.79.251.nip.io npm run build
+```
 
-Still requiring physical-device verification: camera and gallery after allowing/denying permissions, real live mic and playback latency, pronunciation and pace, native waveform on supported devices, model understanding-based stop judgment (including cases where it stops too early), all non-English voices and scripts, network interruption, and end-to-end save/reopen persistence for the newest flow.
+Backend tests use local sockets and a disposable replica-set binary; they need no live Sarvam or Atlas credentials. A sandbox may require permission to use sockets. Local Chrome is available for browser validation. Native screenshot previews are simulations; they do not prove hardware behavior.
 
-## 10. Remaining product work
+## 12. Remaining work and future priorities
 
-The PRD contains wider ambitions. Use it as the backlog, and confirm the next priority with the user. The current focus is the Read & Understand feature and its hackathon demo polish.
+- Physically test the latest native flows on Android Expo Go: camera/gallery and permission denial, freeform crops, long multilingual Dictate with pauses/code-switching, actual live mic/speaker latency, failure recovery and draft persistence. Test real production web dictation with microphone permission, network interruption and saving/reopening a note.
+- Test real Connections with distinct books and another account, including deployed Atlas vector index readiness and optional Prism if enabled. Existing integration tests use mocks. Real providers cost credits.
+- Verify UI and translations throughout English/Hindi/Marathi and voice-language selections, narrow and taller screen layouts, reduced motion and screen reader behavior.
+- Recall can evolve toward personalized questions, review scheduling and audio recap. Existing vocabulary flashcards should be preserved. Account recovery, email verification and distributed rate limiting are future scope.
+- Keep the deployed site usable and README screenshots aligned with important UI revisions. The next feature priority comes from the user. The original PRD is available as a backlog.
 
-- Test real speech naturalness and multilingual behavior. Tune prompt or voices if needed with minimal credit usage.
-- Improve the direct Reflect feature with optional structured AI drafting, where requested.
-- Build personalized Recall questions, vocabulary saving/flashcards, self-rating, spaced repetition and audio recaps from approved notes. The current recall screen is basic reveal-based browsing and the database has preparatory fields.
-- Separate dedicated vocabulary and quote capture, pronunciation, and richer saved-item management remain areas to implement or verify. Model/API fields alone do not establish an implemented user-facing feature.
-- Account recovery, email verification, production deployment, distributed throttling and durable cross-device synchronization remain future work. The project currently targets the hackathon demo.
+## 13. Collaboration preferences
 
-## 11. Collaboration preferences for the next session
-
-The user values implementation and direct fixes, followed by concise instructions for testing. They strongly prefer Expo Go on a physical Android phone, UI controls that are easy to find, and the established brand. Prefer using the local code and actual project state over making assumptions from the early PRD. Do not replace the existing working AI stack, introduce fixed turn limits, or change the human-first product approach without a request. Preserve their environment files, private credentials and existing Git repository. Use agents only when requested, and keep live provider usage economical.
-
+The user wants direct implementation and a polished, low-friction experience for readers across both native and web. They prefer testing the Android app through Expo Go on a physical phone and using existing Sarvam products where appropriate. They prefer agents when explicitly requested, especially for separate coding tasks, and want integration/verification before delivery. Continue with direct fixes and concise testing evidence, preserve branch/worktree and env files, do not commit/push without authorization, and publish production updates when requested. Avoid unnecessary live API calls and keep the optional reading tools distinct from the core Reflect and Recall experience.

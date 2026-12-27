@@ -1,3 +1,4 @@
+import { Pip } from './Pip';
 import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
@@ -46,7 +47,7 @@ export function Dashboard({
   onGoJournal: () => void;
   onEditCover: () => void;
 }) {
-  const { t } = useAppLanguage();
+  const { t, locale } = useAppLanguage();
   const actions = [
     {
       name: t('Reflect', 'मन की बात', 'मनातलं लिहा'),
@@ -114,6 +115,7 @@ export function Dashboard({
             <ChevronRight size={15} />
           </button>
         </div>
+        <Pip locale={locale} />
       </section>
       <div className="actions">
         {actions.map(({ name, description, icon: Icon, run }, index) => (

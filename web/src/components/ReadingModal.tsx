@@ -1,3 +1,5 @@
+import { Dictate } from './Dictate';
+import { PageGuide } from './PageGuide';
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -218,9 +220,6 @@ export function ReadingModal({
     setError('');
     setBusy(t('Saving to journal…', 'डायरी में सहेज रहे हैं…', 'डायरीत जतन करत आहोत…'));
     try {
-      if (lang !== language) {
-        await request('/me', token, { language: lang }, 'PATCH').catch(() => {});
-      }
       const entry = await request<Entry>(`/books/${book._id}/items`, token, {
         kind: 'reflection',
         clientId,
@@ -229,7 +228,7 @@ export function ReadingModal({
         chapter: book.organization === 'chapter' ? chapter.trim() : undefined,
         approved: { language: lang, note },
       });
-      onSaved(entry, lang);
+      onSaved(entry, language);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save entry.');
     } finally {
@@ -269,6 +268,19 @@ export function ReadingModal({
             </h2>
             <p className="text-xs text-muted truncate">{book.title}</p>
           </div>
+          {!holding && step !== 'pages' && (
+            <PageGuide
+              page={
+                guided
+                  ? mixerOpen
+                    ? 'webmixer'
+                    : 'webchat'
+                  : step === 'review'
+                    ? 'review'
+                    : 'reflect'
+              }
+            />
+          )}
           {guided && step === 'discuss' && (
             <button
               type="button"
@@ -480,13 +492,20 @@ export function ReadingModal({
 
           {step === 'discuss' && !guided && (
             <div className="space-y-4">
-              <LanguageSelect value={lang} onChange={setLang} />
+              <Dictate
+                token={token}
+                draft={thought}
+                write={setThought}
+                detect={setLang}
+                lock={setHolding}
+              />
               <div className="py-1">
                 <h3 className="text-xl font-bold text-ink">
                   {t('What stayed with you?', 'आपको क्या याद रह गया?', 'तुमच्या मनात काय राहिलं?')}
                 </h3>
               </div>
               <textarea
+                readOnly={holding}
                 aria-label="My thoughts"
                 value={thought}
                 onChange={(e) => setThought(e.target.value)}
@@ -503,6 +522,11 @@ export function ReadingModal({
 
           {step === 'review' && (
             <div className="space-y-4">
+              <LanguageSelect
+                value={lang}
+                onChange={setLang}
+                label={t('Reflection language', 'विचार की भाषा', 'विचाराची भाषा')}
+              />
               <div>
                 <h3 className="text-2xl">
                   {t('Keep what matters', 'ज़रूरी बातें सहेजें', 'महत्त्वाचे ते जतन करा')}
@@ -658,7 +682,7 @@ export function ReadingModal({
             {step === 'discuss' && !guided && (
               <button
                 type="button"
-                disabled={!thought.trim() || original.length > 12000 || !!busy}
+                disabled={holding || !thought.trim() || original.length > 12000 || !!busy}
                 onClick={() => {
                   setNote(thought.trim());
                   setStep('review');

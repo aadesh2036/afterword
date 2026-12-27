@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -331,6 +332,7 @@ export function ImageCropper({
     <SafeAreaView style={styles.root}>
       {/* Header */}
       <View style={styles.header}>
+        <PageGuide page="crop" />
         <TactilePress accessibilityLabel="Cancel crop" onPress={onCancel} style={styles.iconBtn}>
           <X color="#F1EFE6" size={22} />
         </TactilePress>

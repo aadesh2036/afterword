@@ -232,12 +232,8 @@ blockquote {
 .nook {
   grid-column: 2;
   grid-row: 1;
-  mix-blend-mode: multiply;
-}
-.nook img {
-  width: 100%;
-  max-height: max(420px, 57vh);
-  object-fit: contain;
+  display: grid;
+  justify-items: center;
 }
 .intro-copy .eyebrow {
   display: flex;
@@ -374,9 +370,6 @@ blockquote {
     gap: 20px;
     padding: 24px 0 30px;
   }
-  .nook img {
-    max-height: clamp(160px, 29svh, 285px);
-  }
   .account .nook,
   .intro-copy .eyebrow,
   .sprig {
@@ -475,7 +468,9 @@ blockquote {
     1px 2px 3px #56381022;
 }
 .current-details {
-  max-width: 49%;
+  max-width: min(49%, calc(72% - 166px));
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .current h2 {
   font-size: clamp(1.7rem, 3.4vw, 2.65rem);
@@ -698,3 +693,62 @@ blockquote {
     display: none;
   }
 }
+
+.current { position: relative; }
+.pip {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  border-radius: 22px;
+  -webkit-tap-highlight-color: transparent;
+}
+.pip-art, .pip svg { display: block; width: 100%; }
+.pip-home { position: absolute; right: 4%; bottom: 4%; width: min(23%, 182px); }
+.pip-welcome { width: min(32vw, 42vh, 355px); }
+.pip-setup { margin: 20px auto; width: 145px; }
+.pip-bubble {
+  position: relative;
+  width: max-content;
+  max-width: 100%;
+  padding: 8px 14px;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 650;
+  color: #214c3b;
+  background: #fffef6;
+  box-shadow: 0 2px 8px #5638101c, 0 0 0 1px #e4d6b9;
+  border-radius: 20px;
+}
+.pip-bubble::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  transform: rotate(45deg);
+  bottom: -5px;
+  left: calc(50% - 6px);
+}
+.pip:focus-visible { outline: 3px solid #214c3b; outline-offset: 2px; }
+@media (max-width: 767px) {
+  .current { padding-bottom: 84px; }
+  .pip-home { flex-direction: row; width: auto; max-width: 90%; bottom: 2px; right: 5%; }
+  .pip-home .pip-art { flex: 0 0 78px; }
+  .pip-home .pip-bubble::after { left: auto; right: -5px; bottom: calc(50% - 6px); }
+  .pip-welcome { width: clamp(150px, 23svh, 245px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #pipBody { transform-origin: 120px 221px; animation: pip-breathe 4s ease-in-out infinite; }
+  #pipHead { transform-origin: 120px 140px; animation: pip-read 8s ease-in-out infinite; }
+  #pipBook { animation: pip-book 4s ease-in-out infinite; }
+  .pip:is(:hover,:focus-visible) #pipHead { animation: none; transform: rotate(8deg); }
+  .pip[data-looking="true"] .pip-art { animation: pip-hop .65s ease-out; }
+  .pip[data-looking="true"] #pipHead { animation: pip-tilt 1.55s ease-in-out; }
+}
+@keyframes pip-breathe { 50% { transform: scale(.992, 1.023); } }
+@keyframes pip-read { 25%, 65% { transform: rotate(5deg); } 45%, 90% { transform: rotate(-3deg); } }
+@keyframes pip-book { 50% { transform: translateY(-2px); } }
+@keyframes pip-hop { 30% { transform: translateY(-10%) rotate(-5deg); } 55% { transform: translateY(0); } 75% { transform: translateY(-3%); } }
+@keyframes pip-tilt { 20%, 75% { transform: translateY(-6px) rotate(13deg); } }

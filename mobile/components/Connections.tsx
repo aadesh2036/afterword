@@ -1,8 +1,9 @@
+import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
 import { request, type Entry } from '../services/journal';
 import { Modal, Text, View } from 'react-native';
-import { ChevronRight, Link2 } from 'lucide-react-native';
+import { ChevronRight } from 'lucide-react-native';
 import { TactilePress } from './Motion';
 import { Page, ui, palette as c } from './JournalUI';
 import { EntryDetails } from './LibraryViews';
@@ -94,8 +95,8 @@ export function Connections({ token }: { token: string }) {
   return (
     <View style={{ gap: 10, marginTop: 8 }}>
       <View style={ui.row}>
-        <Link2 size={22} color={c.forest} />
-        <Text accessibilityRole="header" style={[ui.title, { fontSize: 23 }]}>
+        <PageGuide page="connections" />
+        <Text accessibilityRole="header" style={[ui.title, { fontSize: 23, flex: 1 }]}>
           {t('Connections', 'विचारों के बीच संबंध', 'विचारांचे धागे')}
         </Text>
       </View>

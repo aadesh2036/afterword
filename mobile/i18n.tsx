@@ -1,5 +1,10 @@
+import { Pip } from './components/Pip';
+import { useAudioPlayer } from 'expo-audio';
+import { pageAudio } from './constants/pageAudio';
+import { Headphones } from 'lucide-react-native';
+import scripts from './assets/guide/pages.json';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import { ArrowRight, Check, Languages, X } from 'lucide-react-native';
@@ -23,6 +28,30 @@ export function useAppLanguage() {
   return { locale, t };
 }
 
+function SetupHelp({ code }: { code: Locale }) {
+  const player = useAudioPlayer(pageAudio.start[code]);
+  const [shown, setShown] = useState(false);
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={scripts.start[code]}
+        style={{ padding: 11, backgroundColor: '#E4ECDB', borderRadius: 24 }}
+        onPress={() => {
+          setShown(true);
+          player.play();
+        }}
+      >
+        <Headphones size={22} color={colors.primary} />
+      </Pressable>
+      {shown && (
+        <Text style={{ color: colors.primary, textAlign: 'center', paddingTop: 10 }}>
+          {scripts.start[code]}
+        </Text>
+      )}
+    </View>
+  );
+}
 function Choices({
   onSelect,
   current,
@@ -55,10 +84,7 @@ function Choices({
       >
         <View style={{ width: '100%', maxWidth: 440, gap: 14 }}>
           {!current && (
-            <Image
-              source={require('./assets/images/reading-nook.jpg')}
-              style={{ alignSelf: 'center', width: 190, height: 152, mixBlendMode: 'multiply' }}
-            />
+            <Pip locale="en" size={118} />
           )}
           <Text
             accessibilityRole="header"
@@ -109,6 +135,7 @@ function Choices({
               )}
             </Pressable>
           ))}
+          <SetupHelp code={current ?? 'en'} />
         </View>
       </ScrollView>
     </SafeAreaView>

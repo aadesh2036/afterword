@@ -1,0 +1,12 @@
+{
+  "webchat": {
+    "en": "Type a question or hold the microphone and release to send. Use the speaker to replay an answer.",
+    "hi": "सवाल लिखें या माइक दबाकर बोलें और भेजने के लिए छोड़ें। जवाब फिर से सुनने के लिए स्पीकर दबाएँ।",
+    "mr": "प्रश्न लिहा किंवा माइक दाबून बोला आणि पाठवण्यासाठी सोडा. उत्तर पुन्हा ऐकण्यासाठी स्पीकर दाबा."
+  },
+  "webmixer": {
+    "en": "Use the slider to change the volume. Tap the speaker to mute, or choose a playback speed below.",
+    "hi": "आवाज़ बदलने के लिए स्लाइडर खिसकाएँ। आवाज़ बंद करने के लिए स्पीकर दबाएँ या नीचे गति चुनें।",
+    "mr": "आवाज बदलण्यासाठी स्लायडर सरकवा. आवाज बंद करण्यासाठी स्पीकर दाबा किंवा खाली वेग निवडा."
+  }
+}

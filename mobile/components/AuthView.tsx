@@ -1,3 +1,4 @@
+import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
 import { Link } from 'expo-router';
@@ -64,6 +65,9 @@ export function AuthView({
           <ArrowLeft size={22} color={c.ink} />
         </TactilePress>
       </Brand>
+      <View style={{ alignSelf: 'flex-end' }}>
+        <PageGuide page="auth" />
+      </View>
 
       <SectionRise style={{ gap: 8, paddingTop: 10 }}>
         <Heading>

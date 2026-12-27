@@ -1,3 +1,4 @@
+import {PageGuide} from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
@@ -162,6 +163,7 @@ export function DiscoverModal({
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="flex-1">
+            <PageGuide page="discover"/>
             <h2 className="text-xl font-bold text-ink">
               {t('Discover books', 'किताबें खोजें', 'पुस्तके शोधा')}
             </h2>
