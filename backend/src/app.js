@@ -1,3 +1,4 @@
+import { connectionRoutes, schedule } from './connections.js';
 import { languages } from './languages.js';
 import { readingRoutes } from './reading.js';
 import { wordLibraryRoutes } from './vocab.js';
@@ -7,7 +8,7 @@ import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { authenticate, authRoutes } from './auth.js';
-import { Book, Item, Reader, coverColors, coverPatterns, kinds } from './models.js';
+import { Book, Connection, Item, Reader, coverColors, coverPatterns, kinds } from './models.js';
 
 const id = z.string().regex(/^[a-f\d]{24}$/i);
 const text = max => z.string().trim().min(1).max(max);
@@ -109,6 +110,7 @@ export function createApp({ production = false, allowLanHttp = false, corsOrigin
   });
   app.use('/auth', authRoutes());
   app.use(authenticate);
+  connectionRoutes(app);
   app.use('/reading', readingRoutes());
   app.use('/words', wordLibraryRoutes());
 
@@ -183,6 +185,7 @@ export function createApp({ production = false, allowLanHttp = false, corsOrigin
       const result = await Book.deleteOne({ owner, _id: book }, { session });
       if (!result.deletedCount) return false;
       await Item.deleteMany({ owner, book }, { session });
+      await Connection.deleteMany({ owner, books: book }, { session });
       await Reader.updateOne({ _id: owner, currentBook: book }, { currentBook: null }, { session });
       return true;
     });
@@ -197,9 +200,13 @@ export function createApp({ production = false, allowLanHttp = false, corsOrigin
       if (!await touchBook(owner, book, session)) return null;
       const existing = await Item.findOne({ owner, book, clientId: data.clientId }).session(session);
       if (existing) return { status: 200, item: existing };
-      const item = await new Item({ ...data, owner, book }).save({ session });
+      const item = await new Item({
+        ...data, owner, book,
+        discovery: data.kind === 'reflection' ? 'pending' : undefined,
+      }).save({ session });
       return { status: 201, item };
     });
+    if (result && data.kind === 'reflection') schedule(owner);
     return result ? res.status(result.status).json(result.item) : missing(res);
   });
 
@@ -225,10 +232,25 @@ export function createApp({ production = false, allowLanHttp = false, corsOrigin
     if (item.__v !== expected) return res.sendStatus(409);
     for (const key of Object.keys(content.shape)) item.set(key, data[key]);
     item.set({ prompt: undefined, dueOn: null, stage: 0 });
-    res.json(await item.save());
+    if (item.kind === 'reflection') {
+      item.set({ discovery: 'pending', insight: undefined, started: undefined });
+      item.markModified('insight');
+      item.markModified('started');
+    }
+    await mongoose.connection.transaction(async session => {
+      await item.save({ session });
+      await Connection.deleteMany(
+        { owner: req.owner, $or: [{ left: item._id }, { right: item._id }] }, { session },
+      );
+    });
+    if (item.kind === 'reflection') schedule(req.owner);
+    res.json(item);
   });
   app.delete(path + '/:item', async (req, res) => {
-    await req.item.deleteOne();
+    await mongoose.connection.transaction(async session => {
+      await req.item.deleteOne({ session });
+      await Connection.deleteMany({owner:req.owner,$or:[{left:req.item._id},{right:req.item._id}]},{session});
+    });
     res.sendStatus(204);
   });
 

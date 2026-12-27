@@ -1,3 +1,4 @@
+import { Connections } from './Connections';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useEffect, useState } from 'react';
 import { Image, Text, TouchableOpacity, View, StyleSheet, useWindowDimensions } from 'react-native';
@@ -163,6 +164,7 @@ function Action({
 }
 
 export function Dashboard({
+  token,
   book,
   count,
   latestEntry,
@@ -177,6 +179,7 @@ export function Dashboard({
   book: Book;
   count: number;
   latestEntry?: Entry;
+  token: string;
   wordCount: number;
   openWords: () => void;
   go: (tab: Tab) => void;
@@ -265,6 +268,7 @@ export function Dashboard({
           onPress={() => go('Recall')}
         />
       </SectionRise>
+      <Connections token={token} />
       <SectionRise delay={135} style={{ gap: 6 }}>
         <View style={[ui.row, { justifyContent: 'space-between' }]}>
           <Text style={[ui.title, { fontSize: 21, flexShrink: 1 }]}>From your journal</Text>

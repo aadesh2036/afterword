@@ -129,6 +129,7 @@ test('guided reading requires the reader first and saves only the approved entry
     { choices: [{ message: { content: 'What changed?' } }] },
     { audios: ['QQ=='] },
     { choices: [{ message: { content: 'My own idea.' } }] },
+    {}, // Malformed extraction must leave the approved entry intact.
   ];
   const fetchMock = t.mock.method(global, 'fetch', async () => Response.json(responses.shift()));
   const scan = api.post('/reading/parse').set(auth).field('language','en');
@@ -158,7 +159,9 @@ test('guided reading requires the reader first and saves only the approved entry
   assert.equal(entry.chapter,'One');
   assert.equal(entry.approved.note,draft.body.text);
   assert.equal(entry.original,'माझे मत');
-  assert.equal(fetchMock.mock.callCount(),6);
+  for (let i=0;i<100 && fetchMock.mock.callCount()<7;i++) await new Promise(r=>setTimeout(r,10));
+  assert.equal(fetchMock.mock.callCount(),7);
+  assert.deepEqual(JSON.parse(JSON.parse(fetchMock.mock.calls[6].arguments[1].body).messages[1].content), {reflection:draft.body.text});
 });
 
 test('polish uses the conversational model and rejects truncated answers', async t => {
@@ -608,4 +611,138 @@ test('CORS allows configured Amplify origins and local dev origins only', async 
     .set('Origin', 'http://localhost:5173')
     .expect(204);
   assert.equal(local.headers['access-control-allow-origin'], 'http://localhost:5173');
+});
+
+test('Connections: private, asynchronous, retryable, validated and removed with sources', async (t) => {
+  const api = request(createApp());
+  const auth = await account('connect@example.com', api);
+  const outsider = await account('outsider@example.com', api);
+  const key = process.env.SARVAM_API_KEY,
+    prism = process.env.CONNECTION_PRISM;
+  process.env.SARVAM_API_KEY = 'mock';
+  process.env.CONNECTION_PRISM = 'true';
+  t.after(() => {
+    for (const [name, value] of Object.entries({ SARVAM_API_KEY: key, CONNECTION_PRISM: prism }))
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+  });
+  let fail = true,
+    accepted = true,
+    decisions = 0;
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    if (body.model === 'embeddinggemma-2')
+      return Response.json({ data: [{ embedding: Array(768).fill(0.04) }] });
+    if (body.model === 'sarvam-prism') {
+      decisions++;
+      return Response.json({
+        answers: Object.fromEntries(
+          Object.keys(body.questions).map((k) => [k, { noul: accepted ? 0.9 : 0.1 }]),
+        ),
+      });
+    }
+    const input = JSON.parse(body.messages[1].content);
+    const output = fail
+      ? {}
+      : input.reflection
+        ? { text: input.reflection, concepts: ['trust'], keywords: ['pressure'] }
+        : {
+            links: [0, 0].map((index) => ({
+              index,
+              title: 'Trust under pressure',
+              relation: 'shared',
+              explanation: 'Both are about trusting yourself.',
+            })),
+          };
+    return Response.json({ choices: [{ message: { content: JSON.stringify(output) } }] });
+  });
+  const makeBook = async (title) =>
+    (await api.post('/books').set(auth).send({ title }).expect(201)).body._id;
+  const a = await makeBook('Book A'),
+    b = await makeBook('Book B');
+  const save = async (book, original) => {
+    const data = { original, kind: 'reflection', language: 'en', clientId: crypto.randomUUID() };
+    const path = '/books/' + book + '/items';
+    const item = (await api.post(path).set(auth).send(data).expect(201)).body;
+    await api.post(path).set(auth).send(data).expect(200);
+    return item;
+  };
+  async function read() {
+    for (let i = 0; i < 150; i++) {
+      const { body } = await api.get('/connections').set(auth).expect(200);
+      if (!body.pending) return body;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    throw Error('processing timeout');
+  }
+  const first = await save(a, 'I trust my intuition.');
+  assert.ok((await read()).retry);
+  fail = false;
+  await api.post('/connections/retry').set(auth).expect(204);
+  assert.equal((await read()).retry, false);
+  await save(a, 'I trust my judgement.');
+  assert.equal((await read()).cards.length, 0);
+  assert.equal(decisions, 0);
+  const second = await save(b, 'I trust my convictions.');
+  const result = await read();
+  assert.equal(result.cards.length, 1);
+  assert.equal(decisions, 1);
+  const card = result.cards[0];
+  assert.deepEqual(
+    card.pair.map((p) => p.title),
+    ['Book A', 'Book B'],
+  );
+  assert.equal(JSON.stringify(result).includes('embedding'), false);
+  await api.get('/connections').expect(401);
+  assert.deepEqual((await api.get('/connections').set(outsider)).body.cards, []);
+  await api
+    .delete('/connections/' + card._id)
+    .set(outsider)
+    .expect(404);
+  await api
+    .delete('/connections/' + card._id)
+    .set(auth)
+    .expect(204);
+  assert.equal((await read()).cards.length, 0);
+  const url = '/books/' + b + '/items/' + second._id;
+  accepted = false;
+  await api
+    .put(url)
+    .set(auth)
+    .send({ version: 0, original: 'Something else', language: 'en' })
+    .expect(200);
+  assert.equal((await read()).cards.length, 0);
+  assert.equal(decisions, 2);
+  accepted = true;
+  const third = await save(b, 'Another insight');
+  assert.equal((await read()).cards.length, 1);
+  await api
+    .delete('/books/' + b + '/items/' + third._id)
+    .set(auth)
+    .expect(204);
+  assert.equal((await read()).cards.length, 0);
+  const reference = await Item.findById(first._id).select('+insight');
+  assert.equal(reference.insight.embedding.length, 768);
+  assert.equal(reference.original, 'I trust my intuition.');
+  const aggregate = Item.aggregate.bind(Item);
+  let vectorQuery,
+    score = 0.49;
+  t.mock.method(Item, 'aggregate', (pipeline) => {
+    if (!pipeline[0].$vectorSearch) return aggregate(pipeline);
+    vectorQuery = pipeline[0].$vectorSearch;
+    return { option: async () => [{ ...reference.toObject(), score }] };
+  });
+  await save(b, 'A weak vector hit');
+  assert.equal((await read()).cards.length, 0);
+  score = 0.96;
+  await save(b, 'Trust under pressure');
+  assert.equal((await read()).cards.length, 1);
+  assert.equal(vectorQuery.limit, 3);
+  assert.ok(vectorQuery.filter.owner.equals(reference.owner));
+  assert.equal(String(vectorQuery.filter.book.$ne), b);
+  await api
+    .delete('/books/' + a)
+    .set(auth)
+    .expect(204);
+  assert.equal((await read()).cards.length, 0);
 });

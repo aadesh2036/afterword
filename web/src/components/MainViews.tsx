@@ -1,3 +1,4 @@
+import { Connections } from './Connections';
 import { useState } from 'react';
 import {
   ArrowUpRight,
@@ -24,6 +25,7 @@ import type { Book, Entry } from '../lib/api';
 import { BookCover } from './BookCover';
 
 export function Dashboard({
+  token,
   book,
   count,
   latestEntry,
@@ -40,6 +42,7 @@ export function Dashboard({
 }: {
   book: Book;
   count: number;
+  token: string;
   wordCount: number;
   latestEntry?: Entry;
   onStartReading: () => void;
@@ -114,6 +117,7 @@ export function Dashboard({
           </button>
         ))}
       </div>
+      <Connections token={token} />
       <div className="grid md:grid-cols-[1.65fr_1fr] gap-7 md:gap-10 mt-9">
         <section>
           <div className="flex justify-between items-center gap-3 mb-3">

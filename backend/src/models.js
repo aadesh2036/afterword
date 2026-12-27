@@ -40,7 +40,20 @@ const book = new Schema({
 book.index({ owner: 1, _id: -1 });
 
 export const kinds = ['quote', 'vocabulary', 'insight', 'reflection'];
+const insight = new Schema({
+  text: text(450, true),
+  concepts: [String],
+  keywords: [String],
+  embedding: { type: [Number], default: undefined },
+  createdAt: { type: Date, default: Date.now },
+}, { _id: false, strict: 'throw' });
+
 const item = new Schema({
+  connectionRevision: {type:Number,select:false},
+  legacy: {type:Boolean,select:false},
+  insight: { type: insight, select: false },
+  discovery: { type: String, enum: ['pending','processing','done','failed'], select: false },
+  started: { type: Date, select: false },
   owner,
   book: { type: Schema.Types.ObjectId, ref: 'Book', immutable: true, required: true },
   clientId: { ...text(36, true), immutable: true },
@@ -72,6 +85,26 @@ item.index({ owner: 1, book: 1, clientId: 1 }, { unique: true });
 item.index({ owner: 1, book: 1, _id: -1 });
 item.index({ owner: 1, book: 1, kind: 1, _id: -1 });
 item.index({ owner: 1, book: 1, dueOn: 1 });
+
+item.index({ owner: 1, discovery: 1, _id: 1 });
+item.index({ owner: 1, 'insight.concepts': 1 });
+item.index({ owner: 1, 'insight.keywords': 1 });
+
+// One insight per reflection. Sort the pair by reflection ID to make it undirected.
+const link = new Schema({
+  owner,
+  left: { type: Schema.Types.ObjectId, ref: 'Item', required: true },
+  right: { type: Schema.Types.ObjectId, ref: 'Item', required: true },
+  books: [Schema.Types.ObjectId],
+  title: text(100,true),
+  explanation: text(550,true),
+  relation: { type: String, required: true, enum: ['shared','contrast','complement','application'] },
+  question: text(200),
+  dismissed: { type: Boolean, default: false },
+}, options);
+link.index({owner:1,left:1,right:1},{unique:true});
+link.index({owner:1,dismissed:1,_id:-1});
+export const Connection = model('Connection',link);
 
 // Shared cache of Gemma + Sarvam Translate lookups keyed by normalized word & target language to save credits.
 const wordCache = new Schema({
@@ -118,5 +151,5 @@ export const WordCache = model('WordCache', wordCache);
 export const WordEntry = model('WordEntry', wordEntry);
 
 export async function ensureIndexes() {
-  await Promise.all([Reader, Session, Book, Item, WordCache, WordEntry].map(m => m.createIndexes()));
+  await Promise.all([Reader, Session, Book, Item, Connection, WordCache, WordEntry].map(m => m.createIndexes()));
 }

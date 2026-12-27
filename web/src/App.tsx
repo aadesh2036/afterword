@@ -465,6 +465,7 @@ export function App() {
           </form>
         ) : tab === 'Home' ? (
           <Dashboard
+            token={data.token}
             book={book}
             count={data.entries.length}
             wordCount={data.words.length}

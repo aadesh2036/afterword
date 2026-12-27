@@ -13,7 +13,7 @@ const language = z.enum(Object.keys(languages));
 const text = (limit) => z.string().trim().min(1).max(limit);
 const media = multer({ limits: { fileSize: 4 * 1024 * 1024, fields: 1, fieldSize: 20 } });
 
-async function sarvam(path, signal, body, headers = {}) {
+export async function sarvam(path, signal, body, headers = {}) {
   const form = body instanceof FormData;
   const response = await fetch('https://api.sarvam.ai' + path, {
     method: body ? 'POST' : 'GET',

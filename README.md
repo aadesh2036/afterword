@@ -14,7 +14,7 @@ Sarvam AI Year-End Hackathon · Read More Books track
 
 afterword. helps readers understand difficult passages, reflect in their own words and remember what they learn. Every book has its own journal, organized by chapter or date. A human-first AI companion supports the reader's interpretation through text, camera and live voice.
 
-**Read & understand → Reflect → Recall → Repeat**
+**Read & understand → Reflect → Connect → Recall → Repeat**
 
 ## App preview
 
@@ -63,6 +63,7 @@ These app previews use the mobile components in a browser simulation with sample
 - **Read & understand** — scan up to five pages or paste a passage, crop and rotate photos in-app before extracting text, and discuss interpretations with a contextual AI companion.
 - **Live conversation & sound mixer** — real-time captions, reactive 25-bar waveforms, one-tap mute, a volume/pace/mic-check mixer sheet, and auto-speak toggle. The AI closes naturally when understanding seems clear.
 - **Reflect** — turn your voice or written thoughts into an editable, personal journal entry with live length progress and radiating record feedback.
+- **[Connections](docs/connections.md)** — discover links between reflections from different books on Home. Open either original note or dismiss the card. [Watch the 26-second demo](docs/branding/connections-demo.mp4).
 - **Recall** — revisit saved reflections with 3D flip-card review, progress tracking, and quick access to the latest note from Home.
 - **Component-based motion** — Reanimated 4 interactions including tactile spring presses, sliding navigation pills, 3D book-cover settle, staggered shelf reveals, typing dots, and interactive Pip mascot wiggle (respecting reduced motion).
 
@@ -70,7 +71,9 @@ These app previews use the mobile components in a browser simulation with sample
 
 | Technology | Role |
 | --- | --- |
-| Sarvam 105B Conversations | Passage discussion and first-person reflection drafting |
+| Sarvam 105B Conversations | Passage discussion and first-person reflection drafting, insight extraction and connection explanations |
+| Token Factory · EmbeddingGemma 2 | Represent insights for Atlas Vector Search |
+| Sarvam Prism (optional) | Score candidate pairs before explanation |
 | Saaras v4 | Live transcription and recorded voice input across 23 languages |
 | Bulbul v4 Flash | Spoken responses in 11 languages |
 | Sarvam Document AI | Extract text from photographed book pages |
