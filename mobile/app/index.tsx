@@ -1,3 +1,6 @@
+import { useTour } from '../components/tourContext';
+import { Connections } from '../components/Connections';
+import { Walkthrough, TourProvider, TourControls } from '../components/Walkthrough';
 import { useAppLanguage } from '../i18n';
 import * as SecureStore from 'expo-secure-store';
 import { Check, UserRound } from 'lucide-react-native';
@@ -56,6 +59,14 @@ async function library(token: string): Promise<Library> {
 }
 
 export default function Home() {
+  return (
+    <TourProvider>
+      <ReaderHome />
+    </TourProvider>
+  );
+}
+function ReaderHome() {
+  const { step, setStep, mark } = useTour();
   const { t } = useAppLanguage();
   const [data, setData] = useState<Library>();
   const [busy, setBusy] = useState(true);
@@ -86,6 +97,7 @@ export default function Home() {
   }, []);
 
   function go(next: Tab) {
+    setStep(-1);
     setTab(next);
     setAdding(false);
     setProfile(false);
@@ -287,36 +299,50 @@ export default function Home() {
     <View style={{ flex: 1 }}>
       <Page
         key={profile ? 'profile' : creating ? 'create' : tab}
-        footer={book && !profile && !adding ? <Navigation tab={tab} go={go} /> : undefined}
+        footer={
+          book && !profile && !adding ? (
+            <>
+              <TourControls />
+              <View pointerEvents={step >= 0 ? 'none' : 'auto'}>
+                <Navigation tab={tab} go={go} />
+              </View>
+            </>
+          ) : undefined
+        }
       >
         <Brand>
           <View style={[ui.row, { gap: 8 }]}>
             {!profile && !creating && (
-              <WordBubble
-                open={lookupOpen}
-                setOpen={setLookupOpen}
-                token={data.token}
-                defaultLanguage={data.reader.language}
-                currentBookId={book?._id}
-                words={data.words}
-                onWordSaved={(entry) => {
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          words: [entry, ...prev.words.filter((w) => w._id !== entry._id)],
-                        }
-                      : prev,
-                  );
-                  showToast(`Saved “${entry.word}”`);
-                }}
-                onOpenLibrary={() => setWordLibOpen(true)}
-              />
+              <>
+                {tab === 'Home' && <Walkthrough />}
+                <WordBubble
+                  hideButton={tab === 'Home'}
+                  open={lookupOpen}
+                  setOpen={setLookupOpen}
+                  token={data.token}
+                  defaultLanguage={data.reader.language}
+                  currentBookId={book?._id}
+                  words={data.words}
+                  onWordSaved={(entry) => {
+                    setData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            words: [entry, ...prev.words.filter((w) => w._id !== entry._id)],
+                          }
+                        : prev,
+                    );
+                    showToast(`Saved “${entry.word}”`);
+                  }}
+                  onOpenLibrary={() => setWordLibOpen(true)}
+                />
+              </>
             )}
             <TactilePress
               accessibilityLabel={t('Profile', 'प्रोफ़ाइल', 'प्रोफाइल')}
               onPress={() => setProfile(!profile)}
               style={{
+                ...mark(6),
                 width: 48,
                 height: 48,
                 backgroundColor: c.mist,
@@ -362,17 +388,11 @@ export default function Home() {
         ) : tab === 'Home' ? (
           <Dashboard
             lookup={() => setLookupOpen(true)}
-            token={data.token}
             book={book}
             count={data.entries.length}
-            wordCount={data.words.length}
-            openWords={() => setWordLibOpen(true)}
-            latestEntry={data.entries[0]}
             go={go}
             start={setMode}
             editCover={() => setEditingBook(book)}
-            openEntry={setSelected}
-            discover={() => setDiscoverOpen(true)}
           />
         ) : tab === 'Library' ? (
           <LibraryShelf
@@ -390,13 +410,16 @@ export default function Home() {
             <Recall entries={data.entries} reflect={() => setMode('direct')} open={setSelected} />
           </>
         ) : (
-          <JournalEntries
-            book={book}
-            entries={data.entries}
-            reflect={() => setMode('direct')}
-            open={setSelected}
-            editCover={() => setEditingBook(book)}
-          />
+          <>
+            <JournalEntries
+              book={book}
+              entries={data.entries}
+              reflect={() => setMode('direct')}
+              open={setSelected}
+              editCover={() => setEditingBook(book)}
+            />
+            <Connections token={data.token} />
+          </>
         )}
         {mode && book && (
           <Reading

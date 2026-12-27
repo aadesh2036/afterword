@@ -1,26 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import * as Speech from 'expo-speech';
 import { playbackNotice } from '../constants/playback';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
 import type { Language } from '../constants/languages';
 import { request } from '../services/journal';
-
-export function guideToChat(language: Language) {
-  const { message, locale } = playbackNotice(language);
-  try {
-    Speech.speak(message, {
-      language: locale,
-      useApplicationAudioSession: false,
-      onError: () => {
-        if (locale !== 'en-IN') Speech.speak(playbackNotice('en').message, { language: 'en-IN' });
-      },
-    });
-  } catch {
-    // The chat also displays this instruction if device speech is unavailable.
-  }
-}
 
 export type SpeechPace = 1 | 1.1 | 1.25;
 
@@ -35,6 +19,18 @@ function applyOutput(target: { volume: number; muted: boolean }, volume: number,
 
 export function useSpeech(token: string) {
   const player = useAudioPlayer();
+  // Use a separate player if the streamed reply's player is stalled.
+  const recovery = useAudioPlayer();
+  function guideToChat(language: Language) {
+    if (muted || !volume) return;
+    try {
+      recovery.replace(playbackNotice(language).audio);
+      applyOutput(recovery, volume, muted);
+      recovery.play();
+    } catch {
+      // The text instruction remains visible if the audio route itself is down.
+    }
+  }
   const status = useAudioPlayerStatus(player);
   const [pace, setPace] = useState<SpeechPace>(1.1);
   const [volume, setVolumeState] = useState(0.9);
@@ -51,7 +47,6 @@ export function useSpeech(token: string) {
   useEffect(() => {
     const files = cache.current;
     return () => {
-      void Speech.stop().catch(() => {});
       for (const file of files.values()) {
         try {
           file.delete();
@@ -154,6 +149,8 @@ export function useSpeech(token: string) {
 
   return {
     player,
+    recovery,
+    guideToChat,
     status,
     listen,
     pace,

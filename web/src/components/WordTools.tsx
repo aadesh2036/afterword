@@ -27,6 +27,7 @@ function normalizeWord(s: string) {
 }
 
 export function WordBubble({
+  hideButton,
   open,
   setOpen,
   token,
@@ -40,6 +41,7 @@ export function WordBubble({
   defaultLanguage: Language;
   currentBookId?: string;
   words: WordEntry[];
+  hideButton: boolean;
   open: boolean;
   setOpen: (open: boolean) => void;
   onWordSaved: (entry: WordEntry) => void;
@@ -128,19 +130,21 @@ export function WordBubble({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => {
-          if (!result) setTargetLang(defaultLanguage);
-          setOpen(true);
-        }}
-        aria-label={`Open difficult word lookup (${words.length} saved)`}
-        title={t('Look up a word', 'शब्द खोजें', 'शब्द शोधा')}
-        className="min-h-11 min-w-11 flex gap-2 items-center justify-center text-forest font-bold text-sm lg:px-4 rounded-full border border-line hover:bg-mist"
-      >
-        <BookA size={20} />
-        <span className="hidden lg:inline">{t('Look up a word', 'शब्द खोजें', 'शब्द शोधा')}</span>
-      </button>
+      {!hideButton && (
+        <button
+          type="button"
+          onClick={() => {
+            if (!result) setTargetLang(defaultLanguage);
+            setOpen(true);
+          }}
+          aria-label={`Open difficult word lookup (${words.length} saved)`}
+          title={t('Look up a word', 'शब्द खोजें', 'शब्द शोधा')}
+          className="min-h-11 min-w-11 flex gap-2 items-center justify-center text-forest font-bold text-sm lg:px-4 rounded-full border border-line hover:bg-mist"
+        >
+          <BookA size={20} />
+          <span className="hidden lg:inline">{t('Look up a word', 'शब्द खोजें', 'शब्द शोधा')}</span>
+        </button>
+      )}
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-ink/55 md:p-4">

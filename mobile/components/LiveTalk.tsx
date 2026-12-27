@@ -2,7 +2,6 @@ import { useAppLanguage } from '../i18n';
 import { useImperativeHandle, type Ref, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, ReduceMotion, type SharedValue } from 'react-native-reanimated';
-import { guideToChat } from '../hooks/useSpeech';
 import { playbackNotice } from '../constants/playback';
 import { VoiceWave } from './VoiceWave';
 import {
@@ -32,6 +31,7 @@ type Props = {
   onOpenMixer: () => void;
   onListeningChange?: (listening: boolean) => void;
   answer: (text: string, signal: AbortSignal) => Promise<{ assistant: string; last: boolean }>;
+  recover: () => void;
   speak: (text: string, signal: AbortSignal, onStart: () => void) => Promise<void>;
   end: (draft: string, error?: string) => void;
 };
@@ -50,6 +50,7 @@ export function LiveTalk({
   onOpenMixer,
   onListeningChange,
   answer,
+  recover,
   speak,
   end,
 }: Props) {
@@ -91,6 +92,7 @@ export function LiveTalk({
   }
   useImperativeHandle(ref, () => finish);
   const respond = useEffectEvent(answer);
+  const guideToChat = useEffectEvent(recover);
   const say = useEffectEvent(speak);
   const close = useEffectEvent(end);
   const notifyListening = useEffectEvent((active: boolean) => onListeningChange?.(active));
@@ -142,7 +144,7 @@ export function LiveTalk({
             if (!audio.signal.aborted && !signal.aborted) {
               // The text turn has already been committed. Stop the mic and return to chat.
               close('', playbackNotice(language).message);
-              if (canSpeak()) guideToChat(language);
+              if (canSpeak()) guideToChat();
               return;
             }
           }

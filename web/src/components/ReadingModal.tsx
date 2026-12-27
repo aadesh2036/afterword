@@ -60,6 +60,17 @@ export function ReadingModal({
   const [holding, setHolding] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [mixerOpen, setMixerOpen] = useState(false);
+  const recoveryClips = useRef(new Map<Language, string>());
+  useEffect(() => {
+    if (guided && step === 'discuss' && hasVoice(lang)) {
+      void playbackNotice(lang)
+        .load()
+        .then((src) => recoveryClips.current.set(lang, src))
+        .catch(() => {
+          /* Keep the text notice available. */
+        });
+    }
+  }, [guided, step, lang]);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const threadEndRef = useRef<HTMLDivElement>(null);
 
@@ -108,7 +119,6 @@ export function ReadingModal({
     return () => {
       audioRef.current?.pause();
       audioRef.current = null;
-      window.speechSynthesis?.cancel();
     };
   }, []);
 
@@ -156,19 +166,28 @@ export function ReadingModal({
     audioRef.current?.pause();
     setError('');
     setBusy(t('Preparing audio…', 'आवाज़ तैयार हो रही है…', 'आवाज तयार होत आहे…'));
+    const prompt = playbackNotice(speakLang);
+    if (!recoveryClips.current.has(speakLang)) {
+      void prompt
+        .load()
+        .then((src) => recoveryClips.current.set(speakLang, src))
+        .catch(() => {});
+    }
     let failed = false;
     function recover() {
       if (failed) return;
       failed = true;
       setPlaying(false);
       setComplete(false);
-      const { message, locale } = playbackNotice(speakLang);
-      setError(message);
-      if (!muted && volume > 0 && window.speechSynthesis) {
-        const notice = new SpeechSynthesisUtterance(message);
-        notice.lang = locale;
+      const audio = recoveryClips.current.get(speakLang);
+      setError(prompt.message);
+      if (audio && !muted && volume > 0) {
+        const notice = new Audio(audio);
+        audioRef.current = notice;
         notice.volume = volume;
-        window.speechSynthesis.speak(notice);
+        void notice.play().catch(() => {
+          /* Caption remains visible. */
+        });
       }
     }
     try {
@@ -195,7 +214,7 @@ export function ReadingModal({
   }
 
   async function saveEntry() {
-    if (!note.trim() || note.length > 800) return;
+    if (!note.trim() || note.length > 12000) return;
     setError('');
     setBusy(t('Saving to journal…', 'डायरी में सहेज रहे हैं…', 'डायरीत जतन करत आहोत…'));
     try {
@@ -539,15 +558,15 @@ export function ReadingModal({
               <div className="space-y-1">
                 <div className="h-1.5 rounded-full bg-cream overflow-hidden">
                   <div
-                    className={`h-full transition-all ${note.length > 800 ? 'bg-clay' : note.length > 680 ? 'bg-ochre' : 'bg-forest'}`}
-                    style={{ width: `${Math.min(100, (note.length / 800) * 100)}%` }}
+                    className={`h-full transition-all ${note.length > 12000 ? 'bg-clay' : note.length > 10200 ? 'bg-ochre' : 'bg-forest'}`}
+                    style={{ width: `${Math.min(100, (note.length / 12000) * 100)}%` }}
                   />
                 </div>
                 <p
-                  className={`text-right text-xs ${note.length > 800 ? 'text-clay-deep font-bold' : 'text-muted'}`}
+                  className={`text-right text-xs ${note.length > 12000 ? 'text-clay-deep font-bold' : 'text-muted'}`}
                 >
-                  {note.length > 800 && 'Shorten your reflection to save it. '}
-                  {note.length} / 800
+                  {note.length > 12000 && 'Shorten your reflection to save it. '}
+                  {note.length} / 12,000
                 </p>
               </div>
               <div className="rounded-2xl bg-cream p-4 space-y-1">
@@ -611,7 +630,6 @@ export function ReadingModal({
                           audioRef.current?.pause();
                           audioRef.current = null;
                           setPlaying(false);
-                          window.speechSynthesis?.cancel();
                         }
                       }}
                       onText={(text) => void sendTurn(undefined, text)}
@@ -665,7 +683,7 @@ export function ReadingModal({
                   disabled={
                     !!busy ||
                     !note.trim() ||
-                    note.length > 800 ||
+                    note.length > 12000 ||
                     (book.organization === 'chapter' && !chapter.trim())
                   }
                   onClick={() => void saveEntry()}

@@ -1,3 +1,4 @@
+import { useDictation } from '../hooks/useDictation';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Alert,
@@ -24,13 +25,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReadingUpload } from '../services/upload';
 import { randomUUID } from 'expo-crypto';
 import { File } from 'expo-file-system';
-import {
-  RecordingPresets,
-  requestRecordingPermissionsAsync,
-  setAudioModeAsync,
-  useAudioRecorder,
-  useAudioRecorderState,
-} from 'expo-audio';
+import { RecordingPresets, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import {
   ArrowLeft,
   BookOpen,
@@ -60,11 +55,11 @@ import { PassageScanner } from './PassageScanner';
 import { useAppLanguage } from '../i18n';
 import { LanguagePicker } from './LanguagePicker';
 import { LiveTalk } from './LiveTalk';
-import { AnimatedMeter, PulseRings, TactilePress, TypingDots } from './Motion';
+import { AnimatedMeter, TactilePress, TypingDots } from './Motion';
 import { hasVoice, languages } from '../constants/languages';
 import { useVoiceHold } from '../hooks/useVoiceHold';
 import { playbackNotice } from '../constants/playback';
-import { guideToChat, useSpeech } from '../hooks/useSpeech';
+import { useSpeech } from '../hooks/useSpeech';
 
 type Props = {
   token: string;
@@ -116,6 +111,8 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   const files = useRef(new Set<string>());
   const {
     player,
+    recovery,
+    guideToChat,
     status,
     pace,
     setPace,
@@ -129,23 +126,15 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     setAutoSpeak,
     listen,
   } = useSpeech(token);
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY, (event) => {
-    if (guided) return;
-    if (event.isFinished || event.hasError) {
-      setRecording(false);
-      if (event.url && !event.hasError) {
-        files.current.add(event.url);
-        setClip(event.url);
-      }
-      if (event.hasError)
-        Alert.alert('Recording interrupted', 'Try a new clip or type your thought.');
-      void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
-    }
-  });
+  const dictation = useDictation(token, lang, setThought);
+  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const { durationMillis } = useAudioRecorderState(recorder);
   const hold = useVoiceHold(
     recorder,
-    () => player.pause(),
+    () => {
+      recovery.pause();
+      player.pause();
+    },
     setRecording,
     (uri) => {
       files.current.add(uri);
@@ -163,7 +152,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
         : lang === 'mr'
           ? 'मी काय समजावून सांगू?'
           : languages[lang][2];
-  const locked = !!busy || recording || live;
+  const locked = !!busy || recording || live || dictation.active;
 
   useEffect(() => {
     const temporary = files.current;
@@ -179,6 +168,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   }, []);
 
   function leave() {
+    if (dictation.active) return dictation.stop();
     if (live) return endLive.current?.();
     if (locked) return;
     player.pause();
@@ -230,26 +220,6 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     setThought(draft);
     setClip('');
     if (guided) await send(draft, true);
-  }
-
-  async function record() {
-    if (recording) {
-      await recorder.stop();
-      setRecording(false);
-      if (!guided && recorder.uri) {
-        files.current.add(recorder.uri);
-        setClip(recorder.uri);
-      }
-      await setAudioModeAsync({ allowsRecording: false });
-      return;
-    }
-    if (!(await requestRecordingPermissionsAsync()).granted)
-      throw new Error('Allow microphone access in settings, or type your thoughts.');
-    await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-    await recorder.prepareToRecordAsync();
-    autoSend.current = guided;
-    recorder.record({ forDuration: 28 });
-    setRecording(true);
   }
 
   const transcribeTurn = useEffectEvent(() => {
@@ -423,6 +393,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                       player.pause();
                       setExpanded(false);
                       setVoiceError('');
+                      recovery.pause();
                       setLive(true);
                     }}
                     style={[
@@ -544,6 +515,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   onOpenMixer={() => setMixerOpen(true)}
                   onListeningChange={setLiveListening}
                   answer={(text, signal) => send(text, true, signal)}
+                  recover={() => guideToChat(lang)}
                   speak={(text, signal, onStart) => listen(text, lang, signal, onStart)}
                   end={(partial, reason) => {
                     setLive(false);
@@ -717,7 +689,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
       <Page
         key={step}
         footer={
-          !recording ? (
+          !dictation.active ? (
             <View style={reading.stickyActions}>
               {step === 'thought' ? (
                 <Button
@@ -735,14 +707,29 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   disabled={
                     !!busy ||
                     !note.trim() ||
-                    note.length > 800 ||
+                    note.length > 12000 ||
                     (book.organization === 'chapter' && !chapter.trim())
                   }
                   onPress={() => run(t('Saving', 'सहेज रहे हैं', 'जतन करत आहोत'), save)}
                 />
               )}
             </View>
-          ) : undefined
+          ) : (
+            <View style={reading.stickyActions}>
+              <Button
+                disabled={dictation.phase === 'finishing'}
+                title={
+                  dictation.phase === 'connecting'
+                    ? t('Connecting · Cancel', 'जुड़ रहे हैं · रद्द करें', 'जोडत आहोत · रद्द करा')
+                    : dictation.phase === 'finishing'
+                      ? t('Finishing…', 'पूरा हो रहा है…', 'पूर्ण होत आहे…')
+                      : t('Stop dictation', 'बोलना रोकें', 'बोलणे थांबवा')
+                }
+                icon={<Square size={18} color={c.paper} />}
+                onPress={dictation.stop}
+              />
+            </View>
+          )
         }
       >
         <View style={ui.row}>
@@ -776,7 +763,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
         <View pointerEvents={busy ? 'none' : 'auto'} style={{ gap: 14 }}>
           {step === 'thought' && (
             <>
-              {!recording && (
+              {!dictation.active && (
                 <LanguagePicker
                   value={lang}
                   change={(value) => {
@@ -794,7 +781,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                 >
                   {prompt}
                 </Text>
-                {!recording && hasVoice(lang) && (
+                {!dictation.active && hasVoice(lang) && (
                   <TouchableOpacity
                     accessibilityRole="button"
                     accessibilityLabel={status.playing ? 'Pause' : 'Listen to the question'}
@@ -815,72 +802,42 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                 multiline
                 accessibilityLabel="My thoughts"
                 editable={!locked}
-                style={[ui.prose, { minHeight: 130 }]}
+                style={[ui.prose, { minHeight: 130, maxHeight: 310 }]}
                 placeholder={t('What comes to mind?', 'मन में क्या है?', 'मनात काय आहे?')}
                 value={thought}
                 onChangeText={setThought}
               />
               {thought.length > 12000 && <Copy>Shorten your thoughts to 12,000 characters.</Copy>}
-              {!clip && (
-                <View
-                  style={[
-                    reading.voiceArea,
-                    ui.row,
-                    { paddingVertical: 4, justifyContent: 'center' },
-                  ]}
-                >
-                  <View
-                    style={{
-                      width: 60,
-                      height: 60,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <PulseRings active={recording} color="#904333" size={54} />
-                    <TactilePress
-                      accessibilityLabel={recording ? 'Stop recording' : 'Record a thought'}
-                      onPress={() => run(t('Microphone', 'माइक', 'माइक'), record)}
-                      scaleTo={0.93}
-                      style={{
-                        backgroundColor: recording ? '#904333' : c.forest,
-                        width: 54,
-                        height: 54,
-                        borderRadius: 42,
-                        justifyContent: 'center',
-                        alignItems: 'center',
-                      }}
-                    >
-                      {recording ? (
-                        <Square size={32} fill={c.paper} color={c.paper} />
-                      ) : (
-                        <Mic size={26} color={c.paper} strokeWidth={1.7} />
-                      )}
-                    </TactilePress>
-                  </View>
-                  <Text style={[ui.label, { flexShrink: 1 }]}>
-                    {recording
-                      ? 'Stop · 00:' + String(Math.floor(durationMillis / 1000)).padStart(2, '0')
-                      : t('Record a thought · 28s', 'विचार रिकॉर्ड करें · 28s', 'विचार नोंदवा · 28s')}
-                  </Text>
-                </View>
+              <Text style={ui.small}>{thought.length} / 12,000</Text>
+              {!!dictation.error && (
+                <Text accessibilityRole="alert" style={ui.body}>
+                  {dictation.error}
+                </Text>
               )}
-
-              {!!clip && (
-                <>
-                  <Button
-                    title={t('Transcribe clip', 'आवाज़ को टेक्स्ट में बदलें', 'आवाजाचा मजकूर करा')}
-                    onPress={() =>
-                      run(t('Transcribing', 'लिख रहे हैं', 'लिहीत आहोत'), () => upload(true))
-                    }
-                  />
-                  <Button
-                    light
-                    title={t('Discard clip', 'रिकॉर्डिंग हटाएँ', 'रेकॉर्डिंग काढा')}
-                    onPress={() => setClip('')}
-                  />
-                </>
+              {!dictation.active && (
+                <Button
+                  title={t('Dictate', 'बोलकर लिखें', 'बोलून लिहा')}
+                  icon={<Mic color={c.paper} size={22} />}
+                  disabled={thought.length >= 12000}
+                  onPress={() => {
+                    player.pause();
+                    void dictation.start(thought);
+                  }}
+                />
               )}
+              <Copy>
+                {dictation.active
+                  ? t(
+                      'Speak naturally. Pauses won’t end your draft.',
+                      'आराम से बोलें। रुकने से रिकॉर्डिंग बंद नहीं होगी।',
+                      'निवांत बोला. थांबलात तरी नोंद सुरू राहील.',
+                    )
+                  : t(
+                      'Speak for up to 29 minutes. Review and edit before saving.',
+                      '२९ मिनट तक बोलें। सहेजने से पहले जाँचें।',
+                      '२९ मिनिटे बोला. जतन करण्याआधी तपासा.',
+                    )}
+              </Copy>
             </>
           )}
           {step === 'review' && (
@@ -927,7 +884,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               )}
               <Copy>
                 {t(
-                  'Edit a short note to remember. Your original words will be saved with it.',
+                  'Edit your reflection. Your original words will be saved with it.',
                   'नोट में बदलाव करें। मूल शब्द भी सहेजे जाएँगे।',
                   'नोंद संपादित करा. मूळ शब्दही जतन केले जातील.',
                 )}
@@ -947,10 +904,10 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               />
               <View style={{ gap: 5 }}>
                 <AnimatedMeter
-                  progress={Math.min(1, note.length / 800)}
+                  progress={Math.min(1, note.length / 12000)}
                   height={5}
                   trackColor={c.cream}
-                  color={note.length > 800 ? '#904333' : note.length > 680 ? c.amber : c.forest}
+                  color={note.length > 12000 ? '#904333' : note.length > 10200 ? c.amber : c.forest}
                 />
                 <Text
                   style={[
@@ -958,11 +915,11 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                     {
                       fontSize: 13,
                       textAlign: 'right',
-                      color: note.length > 800 ? '#904333' : c.secondary,
+                      color: note.length > 12000 ? '#904333' : c.secondary,
                     },
                   ]}
                 >
-                  {note.length} / 800
+                  {note.length} / 12,000
                 </Text>
               </View>
               <Button

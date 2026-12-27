@@ -1,5 +1,4 @@
 import { useAppLanguage } from '../i18n';
-import { Connections } from './Connections';
 import { useState } from 'react';
 import {
   ArrowUpRight,
@@ -12,7 +11,6 @@ import {
   ChevronLeft,
   ChevronRight,
   PenLine,
-  Compass,
   ArrowLeftRight,
   BookA,
   NotebookText,
@@ -28,38 +26,27 @@ import { BookCover } from './BookCover';
 
 export function Dashboard({
   lookup,
-  token,
   book,
   count,
-  latestEntry,
-  wordCount,
   onStartReading,
   onStartReflect,
   onGoRecall,
   onGoLibrary,
   onGoJournal,
-  onOpenDiscover,
-  onOpenWords,
   onEditCover,
-  onOpenEntry,
 }: {
   book: Book;
   count: number;
-  token: string;
   lookup: () => void;
-  wordCount: number;
   latestEntry?: Entry;
   onStartReading: () => void;
   onStartReflect: () => void;
   onGoRecall: () => void;
   onGoLibrary: () => void;
   onGoJournal: () => void;
-  onOpenDiscover: () => void;
-  onOpenWords: () => void;
   onEditCover: () => void;
-  onOpenEntry: (e: Entry) => void;
 }) {
-  const { t, locale } = useAppLanguage();
+  const { t } = useAppLanguage();
   const actions = [
     {
       name: t('Reflect', 'मन की बात', 'मनातलं लिहा'),
@@ -145,69 +132,6 @@ export function Dashboard({
             {index < 2 ? <ArrowUpRight size={21} /> : <ChevronRight size={18} />}
           </button>
         ))}
-      </div>
-      <Connections token={token} />
-      <div className="grid md:grid-cols-[1.65fr_1fr] gap-7 md:gap-10 mt-9">
-        <section>
-          <div className="flex justify-between items-center gap-3 mb-3">
-            <h2 className="text-2xl">{t('From your journal', 'आपकी डायरी से', 'तुमच्या दैनंदिनीतून')}</h2>
-            <button
-              onClick={onGoJournal}
-              className="inline-flex items-center gap-1 min-h-11 text-sm font-bold hover:underline"
-            >
-              {t('View all', 'सभी देखें', 'सर्व पहा')} <ChevronRight size={16} />
-            </button>
-          </div>
-          <button
-            className="excerpt"
-            onClick={() => (latestEntry ? onOpenEntry(latestEntry) : onStartReflect())}
-          >
-            <span className="eyebrow">
-              {latestEntry
-                ? new Date(latestEntry.createdAt).toLocaleDateString(locale, {
-                    day: 'numeric',
-                    month: 'long',
-                  })
-                : t('Your first reflection', 'आपका पहला विचार', 'तुमचा पहिला विचार')}
-            </span>
-            <span className="prose-text line-clamp-3">
-              {latestEntry
-                ? latestEntry.approved?.note || latestEntry.original
-                : t(
-                    'What made you pause on the page today?',
-                    'आज किस बात ने आपको सोचने पर मजबूर किया?',
-                    'आज काय वाचून तुम्ही थांबलात?',
-                  )}
-            </span>
-            <span className="inline-flex gap-1 items-center text-sm text-forest font-bold">
-              {latestEntry
-                ? t('Open reflection', 'विचार पढ़ें', 'विचार वाचा')
-                : t('Write a reflection', 'विचार लिखें', 'विचार लिहा')}{' '}
-              <ChevronRight size={15} />
-            </span>
-          </button>
-        </section>
-        <section>
-          <h2 className="text-2xl leading-[44px] mb-3">{t('Explore', 'और देखें', 'आणखी पहा')}</h2>
-          <button className="explore" onClick={onOpenWords}>
-            <BookA />
-            <span>
-              <strong>{t('Word library', 'शब्द संग्रह', 'शब्दसंग्रह')}</strong>
-              {wordCount
-                ? wordCount + t(wordCount === 1 ? ' saved word' : ' saved words', ' शब्द', ' शब्द')
-                : t('Practice with flashcards', 'कार्ड से अभ्यास करें', 'कार्डने सराव करा')}
-            </span>
-            <ChevronRight size={18} />
-          </button>
-          <button className="explore" onClick={onOpenDiscover}>
-            <Compass />
-            <span>
-              <strong>{t('Discover books', 'किताबें खोजें', 'पुस्तके शोधा')}</strong>
-              {t('Find your next read', 'अगली किताब चुनें', 'पुढचं पुस्तक निवडा')}
-            </span>
-            <ChevronRight size={18} />
-          </button>
-        </section>
       </div>
     </div>
   );

@@ -8,7 +8,7 @@ module.exports = defineConfig([
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ts.configs.recommended, hooks.configs.flat.recommended],
-    rules: { '@typescript-eslint/no-require-imports': ['error', { allow: ['[.](png|jpg|ttf)$', '^nativewind/preset$'] }] },
+    rules: { '@typescript-eslint/no-require-imports': ['error', { allow: ['[.](png|jpg|ttf|mp3)$', '^nativewind/preset$'] }] },
   },
   {
     files: ['*.config.js'],

@@ -62,13 +62,19 @@ These app previews use the mobile components in a browser simulation with sample
 - **App language** — choose English, Hindi or Marathi on first use and change it in your profile. This preference stays on the device. Choose a separate conversation language for each passage.
 - **Book journals & custom covers** — organize reading by chapter or date, search your library and entries, and personalize any book cover with 8 palettes, 6 geometric styles, or a cropped photo.
 - **Book suggestions (Discover)** — personalized book cards generated with **Sarvam 105B** + live **Open Library** web-search tool calling, using your journal metadata, reflections, genre/mood/length filters, and a short note — with verified links and one-tap **Add to library**.
-- **Difficult word library & flashcards** — the Home tile and book icon beside your profile open word lookup via **Token Factory `gemma4`** + **Mayura / Sarvam Translate** into 23 languages, with **shared cache-first lookup** to save credits, one-tap save, and 3D spaced flashcards.
+- **Difficult word library & flashcards** — the Home tile opens word lookup via **Token Factory `gemma4`** + **Mayura / Sarvam Translate** into 23 languages, with **shared cache-first lookup** to save credits, one-tap save, and 3D spaced flashcards.
 - **Read & understand** — open the camera directly, choose up to five photos from the gallery or paste text. Confirm a freeform crop to extract text automatically, choose a language and chat. Hold the microphone to talk and release to send. Ending chat returns you to Home.
-- **Live conversation & sound mixer** — real-time captions, reactive 25-bar waveforms, one-tap mute, a volume/pace/mic-check mixer sheet, and auto-speak toggle. On mobile, stalled Live playback returns to text chat with a visible prompt and spoken guidance when device speech is available and sound is enabled.
+- **Live conversation & sound mixer** — real-time captions, reactive 25-bar waveforms, one-tap mute, a volume/pace/mic-check mixer sheet, and auto-speak toggle. On mobile, stalled Live playback returns to text chat with a visible prompt and spoken guidance when saved Bulbul audio is available and sound is enabled.
 - **Reflect** — turn your voice or written thoughts into an editable, personal journal entry with live length progress and radiating record feedback.
-- **[Connections](docs/connections.md)** — discover links between reflections from different books on Home. Open either original note or dismiss the card. [Watch the 26-second demo](docs/branding/connections-demo.mp4).
-- **Recall** — revisit saved reflections with 3D flip-card review, progress tracking, and quick access to the latest note from Home.
+- **[Connections](docs/connections.md)** — discover links between reflections from different books in Journal. Open either original note or dismiss the card. [Watch the 26-second demo](docs/branding/connections-demo.mp4).
+- **Recall** — revisit saved reflections with 3D flip-card review, progress tracking, and direct access to the original notes.
 - **Component-based motion** — Reanimated 4 interactions including tactile spring presses, sliding navigation pills, 3D book-cover settle, staggered shelf reveals, typing dots, and interactive Pip mascot wiggle (respecting reduced motion).
+
+### Audio tour
+
+Tap the headphones on mobile Home for eight narrated steps. The guide highlights the actual controls while you follow along. On web, select **Audio tour**. The tour and playback recovery prompts use saved Sarvam Bulbul recordings. The mobile app bundles them. Web loads tour audio on demand and preloads the selected recovery clip during chat. A written notice remains available if audio cannot play.
+
+The shared scripts and MP3s are in `mobile/assets/guide/`. To regenerate a recording, update its script and move the old clip out of that folder. From `backend/`, run `node --env-file=.env scripts/guide.mjs` with FFmpeg installed and Sarvam credits available. Existing clips are skipped.
 
 ## AI stack
 
@@ -114,20 +120,20 @@ npm start
 Scan Metro’s QR code in [Expo Go for SDK 58](https://expo.dev/go?device=true&platform=android&sdkVersion=58). The app uses the LAN address from `mobile/.env` so no USB connection is necessary. For a deployed HTTPS API set `EXPO_PUBLIC_API_URL` to the HTTPS URL and `EXPO_PUBLIC_ALLOW_LAN_HTTP=false`, then run `npm start`.
 
 1. Choose an app language on first launch. Tap **Start reading** to create an account with a 15+ character password, or choose **Sign in**. Returning readers with an active session go straight to their journal. Start a journal and choose chapter or date grouping.
-2. **Reflect** accepts typed text or several 28-second recordings. Tap Transcribe for each clip. Check the transcript, review and shorten it, then save.
+2. **Reflect** accepts typed text or live dictation on mobile. Choose your spoken language, tap **Dictate**, and speak naturally. Pauses finish individual turns. Tap **Stop dictation** to finish, then edit, review and save. You can resume by tapping **Dictate** again. Each recording lasts up to 29 minutes, and each entry holds up to 12,000 characters. Backgrounding the app stops the microphone. Dictation streams audio to Sarvam through the authenticated backend and uses credits.
 3. **Scan a page** opens the camera. Take a photo or choose up to five pages from the gallery. Drag the crop edges, then tap **Use crop** or **Use full page**. Text extraction starts immediately. If it fails, check the printed language and retry. **Paste** skips scanning.
 4. Pick a language to open chat. Type a question, hold the mic and release to send a voice message, or tap **Live**. Each reply uses the passage and up to eight recent exchanges. End the discussion whenever you like. To save a separate thought later, open **Reflect** from Home.
 5. Open **Recall** to review saved reflections. Switch books using **Library** at the right end of the navigation bar.
 
 ### Live conversation
 
-Tap **Live** and grant microphone access. Wait for **Listening**, speak and pause for about a second. Watch the captions, then listen to the reply. The mic switches off during replies and restarts automatically after playback. Tap **Interrupt** to take the next turn early or **End** to return to chat. If playback fails, check the written reply. The app also asks you to continue in chat using device speech when sound is enabled and supported. The waveform follows microphone levels and supported playback samples. Backgrounding the app ends the session. Silence for 20 seconds also stops listening. If a connection fails, check the draft for partial text and use the regular mic or keyboard.
+Tap **Live** and grant microphone access. Wait for **Listening**, speak and pause for about a second. Watch the captions, then listen to the reply. The mic switches off during replies and restarts automatically after playback. Tap **Interrupt** to take the next turn early or **End** to return to chat. If playback fails, check the written reply. The app also asks you to continue in chat using saved Bulbul audio when sound is enabled and supported. The waveform follows microphone levels and supported playback samples. Backgrounding the app ends the session. Silence for 20 seconds also stops listening. If a connection fails, check the draft for partial text and use the regular mic or keyboard.
 
 - Search the dropdown by English or local name. Page scanning and [Saaras live transcription](https://docs.sarvam.ai/api-reference/speech-to-text/transcribe/realtime/ws) support 23 languages.
 - [Bulbul spoken replies](https://docs.sarvam.ai/api-reference/text-to-speech/convert) are available in Bengali, English, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil and Telugu. The other 12 languages show written replies. Tap **My turn** when ready to continue.
 - Use the mixer to choose between 1×, 1.1× (default) and 1.25×. The speaker on each supported reply replays it at the selected pace. Replays at the same pace use cached audio during this entry.
 - Live audio goes through the authenticated backend to Sarvam while listening. The server does not save audio. Live voice, extraction, transcription, spoken replies and discussion consume credits. Saving a reflection can trigger [Connections](docs/connections.md) in the background.
-- Use the same backend host and port as the API. HTTPS selects WSS automatically. A deployed reverse proxy must forward WebSocket upgrades and the Authorization header for `/reading/live/`. Run `npm test` in `backend/` for isolated tests with simulated Sarvam responses.
+- Use the same backend host and port as the API. HTTPS selects WSS automatically. A deployed reverse proxy must forward WebSocket upgrades and the Authorization header for `/reading/live/` and `/reading/dictate/`. Run `npm test` in `backend/` for isolated tests with simulated Sarvam responses.
 
 ## Device checks
 
@@ -155,6 +161,7 @@ Send JSON. All private routes require `Authorization: Bearer <token>`. The mobil
 | POST /auth/login | Same fields. Returns a random opaque token and a seven-day absolute expiry. |
 | POST /auth/logout or /auth/logout-all | Revoke the current session or all sessions belonging to this reader. |
 | GET or PATCH /me | Read profile or set a supported reading language and currentBook (owned book ID or null). |
+| WS /reading/dictate/:language | [Sarvam Dictate](https://docs.sarvam.ai/api/api-guides-tutorials/dictate/how-to/live-dictation) streams editable turns. Send `end` and wait for `done` before closing. |
 | WS /reading/live/:language | One authenticated utterance per connection. Wait for ready, stream 16 kHz mono signed 16-bit PCM, then receive partial and final captions. |
 | POST or GET /books | Create by title, optional author and optional cover (`color`, `pattern`, `image`), or list owned books. Creation selects the book. |
 | PATCH /books/:book | Edit an owned book's title, author, organization, or cover (`color`, `pattern`, `image` or `null` to clear). |

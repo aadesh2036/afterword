@@ -34,6 +34,7 @@ function normalizeWordLocal(raw: string) {
 }
 
 export function WordBubble({
+  hideButton,
   open,
   setOpen,
   token,
@@ -47,6 +48,7 @@ export function WordBubble({
   defaultLanguage: Language;
   currentBookId?: string;
   words: WordEntry[];
+  hideButton: boolean;
   open: boolean;
   setOpen: (open: boolean) => void;
   onWordSaved: (entry: WordEntry) => void;
@@ -145,17 +147,19 @@ export function WordBubble({
 
   return (
     <>
-      <TactilePress
-        accessibilityLabel={`Open difficult word lookup. ${words.length} saved words`}
-        onPress={() => {
-          if (!result) setTargetLang(defaultLanguage);
-          setOpen(true);
-        }}
-        scaleTo={0.92}
-        style={styles.lookup}
-      >
-        <BookA color={c.forest} size={21} strokeWidth={2} />
-      </TactilePress>
+      {!hideButton && (
+        <TactilePress
+          accessibilityLabel={`Open difficult word lookup. ${words.length} saved words`}
+          onPress={() => {
+            if (!result) setTargetLang(defaultLanguage);
+            setOpen(true);
+          }}
+          scaleTo={0.92}
+          style={styles.lookup}
+        >
+          <BookA color={c.forest} size={21} strokeWidth={2} />
+        </TactilePress>
+      )}
 
       {/* Expandable bubble lookup sheet */}
       {open && (

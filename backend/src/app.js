@@ -36,7 +36,7 @@ const content = z.strictObject({
   original: text(12000), language, page: text(40).optional(), word: text(150).optional(),
   approved: z.strictObject({
     language, explanation: text(4000).optional(), example: text(1000).optional(),
-    translation: text(12000).optional(), note: text(4000).optional(),
+    translation: text(12000).optional(), note: text(12000).optional(),
     learning: text(2000).optional(), personalInsight: text(2000).optional(),
   }).optional(),
 });

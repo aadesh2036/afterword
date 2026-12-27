@@ -3,17 +3,18 @@ import { allowTransport } from './app.js';
 import { findSession } from './auth.js';
 import { languages } from './languages.js';
 
-function connectSaaras(language) {
+function connectSpeech(language, dictate) {
   const params = new URLSearchParams({
-    model: 'saaras:v4',
+    model: dictate ? 'dictate-v1' : 'saaras:v4',
     language_code: (language === 'od' ? 'or' : language) + '-IN',
     stream_type: 'fast',
-    mode: 'transcribe',
+    ...(!dictate && { mode: 'transcribe' }),
     encoding: 'linear16',
     sample_rate: '16000',
     endpointing: 'vad',
   });
-  return new WebSocket('wss://api.sarvam.ai/speech-to-text-realtime/ws?' + params, {
+  const path = dictate ? '/v2/dictate/ws' : '/speech-to-text-realtime/ws';
+  return new WebSocket('wss://api.sarvam.ai' + path + '?' + params, {
     headers: { 'api-subscription-key': process.env.SARVAM_API_KEY },
     handshakeTimeout: 10000,
     maxPayload: 128 * 1024,
@@ -21,7 +22,7 @@ function connectSaaras(language) {
 }
 
 // One connection per utterance. No open transcription stream during AI replies.
-export function attachLiveVoice(server, options = {}, connect = connectSaaras) {
+export function attachLiveVoice(server, options = {}, connect = connectSpeech) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 16000 });
   const readers = new Map();
   const sweep = setInterval(() => {
@@ -35,7 +36,8 @@ export function attachLiveVoice(server, options = {}, connect = connectSaaras) {
     socket.on('error', () => socket.destroy());
     try {
       if (!allowTransport(req, options)) return reject('403 Forbidden');
-      const lang = /^\/reading\/live\/([a-z]{2,3})$/.exec(req.url)?.[1];
+      const [, route, lang] = /^\/reading\/(live|dictate)\/([a-z]{2,3})$/.exec(req.url) ?? [];
+      const dictate = route === 'dictate';
       if (!Object.hasOwn(languages, lang)) return reject('404 Not Found');
       const session = await findSession(req.headers.authorization);
       if (!session) return reject('401 Unauthorized');
@@ -55,7 +57,7 @@ export function attachLiveVoice(server, options = {}, connect = connectSaaras) {
         });
         client.on('error', () => client.terminate());
         try {
-          relay(client, connect(lang));
+          relay(client, connect(lang, dictate), dictate);
         } catch {
           client.close(1011, 'Voice unavailable');
         }
@@ -71,11 +73,15 @@ export function attachLiveVoice(server, options = {}, connect = connectSaaras) {
   };
 }
 
-function relay(client, upstream) {
+function relay(client, upstream, dictate) {
+  let draining = false;
   let ready = false;
   let bytes = 0;
   const started = Date.now();
-  const timeout = setTimeout(() => finish(1000, 'Listening timed out'), 90000);
+  const timeout = setTimeout(
+    () => finish(1000, 'Listening timed out'),
+    dictate ? 30 * 60000 : 90000,
+  );
   function finish(code, message) {
     clearTimeout(timeout);
     if (client.readyState === WebSocket.OPEN) client.close(code, message);
@@ -86,6 +92,12 @@ function relay(client, upstream) {
   upstream.once('close', () => finish(1011, 'Voice disconnected'));
   client.on('message', (data, binary) => {
     if (!ready || upstream.readyState !== WebSocket.OPEN) return;
+    if (draining) return;
+    if (dictate && !binary && data.toString() === 'end') {
+      draining = true;
+      upstream.send(JSON.stringify({ event: 'end' }));
+      return;
+    }
     // 16 kHz mono, two bytes/sample. Allow two seconds of network jitter.
     bytes += data.length;
     if (!binary || !data.length || data.length % 2 || bytes > 32 * (Date.now() - started + 2000)) {
@@ -96,7 +108,26 @@ function relay(client, upstream) {
   upstream.on('message', (data) => {
     if (client.readyState !== WebSocket.OPEN) return;
     try {
-      const { event, text } = JSON.parse(data);
+      const { event, text, utterance_idx: index } = JSON.parse(data);
+      if (dictate && event === 'session.end') {
+        client.send(JSON.stringify({ event: 'done' }));
+        return finish(1000, 'Dictation complete');
+      }
+      if (
+        dictate &&
+        ['transcript.partial', 'transcript.final', 'dictation.final'].includes(event)
+      ) {
+        if (Number.isInteger(index) && index >= 0 && typeof text === 'string' && text.trim()) {
+          client.send(
+            JSON.stringify({
+              event: event === 'dictation.final' ? 'final' : 'partial',
+              index,
+              text: text.trim(),
+            }),
+          );
+        }
+        return;
+      }
       if (event === 'error' || event === 'session.end')
         return finish(1011, 'Speech recognition stopped');
       if (event === 'session.begin') {

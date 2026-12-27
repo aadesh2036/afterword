@@ -269,7 +269,7 @@ test('all reading languages persist, only supported voices reach Bulbul with tun
   assert.equal(calls.length,12);
 });
 
-test('live voice checks credentials, streams PCM and ends on the first final transcript', {timeout:10000}, async t => {
+test('Live ends on the first final transcript and Dictate drains multiple turns', {timeout:10000}, async t => {
   const { WebSocket, WebSocketServer } = await import('ws');
   const { once } = await import('node:events');
   const { attachLiveVoice } = await import('../src/live.js');
@@ -315,6 +315,29 @@ test('live voice checks credentials, streams PCM and ends on the first final tra
   assert.equal((await end)[0],1000);
   assert.deepEqual(events,[{event:'ready'},{event:'speech'},{event:'partial',text:'माझे'},{event:'final',text:'माझे मत'}]);
   assert.deepEqual(calls,['mr']);
+
+  const dictation = new WebSocket('ws://127.0.0.1:'+server.address().port+'/reading/dictate/mr',{headers:auth});
+  const [dictate] = await once(upstream,'connection');
+  const updates = [];
+  dictation.on('message', data => updates.push(JSON.parse(data)));
+  dictate.send(JSON.stringify({event:'session.begin'}));
+  await once(dictation,'message');
+  dictation.send(sample);
+  await once(dictate,'message');
+  dictate.send(JSON.stringify({event:'transcript.final',utterance_idx:0,text:'पहिला'}));
+  dictate.send(JSON.stringify({event:'dictation.final',utterance_idx:0,text:'पहिला.'}));
+  dictate.send(JSON.stringify({event:'transcript.partial',utterance_idx:1,text:'दुसरा'}));
+  dictation.send('end');
+  const [stopFrame] = await once(dictate,'message');
+  assert.deepEqual(JSON.parse(stopFrame),{event:'end'});
+  const closed = once(dictation,'close');
+  dictate.send(JSON.stringify({event:'dictation.final',utterance_idx:1,text:'दुसरा.'}));
+  dictate.send(JSON.stringify({event:'session.end'}));
+  await closed;
+  assert.deepEqual(updates.map(u=>u.event),['ready','partial','final','partial','final','done']);
+  assert.equal(updates[4].index,1);
+  assert.equal(updates[4].text,'दुसरा.');
+
 });
 
 test('books support customizable covers, editing and rejecting invalid cover images', async () => {
@@ -745,6 +768,18 @@ test('Connections: private, asynchronous, retryable, validated and removed with 
     .set(auth)
     .expect(204);
   assert.equal((await read()).cards.length, 0);
+
+  const longNote = 'विचार'.repeat(2400);
+  assert.equal(longNote.length, 12000);
+  const path = '/books/' + b + '/items';
+  const data = {
+    original: longNote, kind: 'reflection', language: 'mr', clientId: crypto.randomUUID(),
+    approved: { language: 'mr', note: longNote },
+  };
+  const saved = await api.post(path).set(auth).send(data).expect(201);
+  const reopened = await api.get(path + '/' + saved.body._id).set(auth).expect(200);
+  assert.equal(reopened.body.approved.note, longNote);
+  await read();
 });
 
 test('browser voice notes preserve WAV audio and reject other containers', async (t) => {

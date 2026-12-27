@@ -1,5 +1,5 @@
+import { useTour } from './tourContext';
 import { useAppLanguage } from '../i18n';
-import { Connections } from './Connections';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useEffect, useState } from 'react';
 import { Image, Text, TouchableOpacity, View, StyleSheet, useWindowDimensions } from 'react-native';
@@ -21,7 +21,6 @@ import {
   ChevronLeft,
   ChevronRight,
   House,
-  Compass,
   BookA,
   ArrowLeftRight,
   NotebookText,
@@ -53,6 +52,7 @@ export function Navigation({ tab, go }: { tab: Tab; go: (tab: Tab) => void }) {
     Recall: t('Recall', 'दोहराएँ', 'उजळणी'),
     Library: t('Library', 'पुस्तकालय', 'ग्रंथालय'),
   };
+  const { mark } = useTour();
   const [barWidth, setBarWidth] = useState(0);
   const motion = useSafeMotion();
   const activeIndex = tabKeys.indexOf(tab);
@@ -100,7 +100,7 @@ export function Navigation({ tab, go }: { tab: Tab; go: (tab: Tab) => void }) {
             accessibilityState={{ selected: active }}
             onPress={() => go(name)}
             activeOpacity={0.75}
-            style={styles.tab}
+            style={[styles.tab, mark(name === 'Home' ? 7 : name === 'Recall' ? 1 : 4)]}
           >
             <Animated.View style={[styles.tabIcon, active && popStyle]}>
               <Icon
@@ -120,6 +120,7 @@ export function Navigation({ tab, go }: { tab: Tab; go: (tab: Tab) => void }) {
 }
 
 function Action({
+  target,
   title,
   caption,
   icon: Icon,
@@ -128,6 +129,7 @@ function Action({
   onPress,
 }: {
   title: string;
+  target: number;
   caption?: string;
   icon: LucideIcon;
   color: string;
@@ -135,12 +137,14 @@ function Action({
   onPress: () => void;
 }) {
   const { width } = useWindowDimensions();
+  const { mark } = useTour();
   const small = width < 375;
   return (
     <TactilePress
       onPress={onPress}
       style={[
         styles.action,
+        mark(target),
         { backgroundColor: color, padding: small ? 12 : 16, minHeight: caption ? 148 : 92 },
       ]}
     >
@@ -165,33 +169,23 @@ function Action({
 
 export function Dashboard({
   lookup,
-  token,
   book,
   count,
-  latestEntry,
-  wordCount,
-  openWords,
   go,
   start,
   editCover,
-  openEntry,
-  discover,
 }: {
   book: Book;
   count: number;
   latestEntry?: Entry;
-  token: string;
   lookup: () => void;
-  wordCount: number;
-  openWords: () => void;
   go: (tab: Tab) => void;
   start: (mode: 'direct' | 'guided') => void;
   editCover: () => void;
-  openEntry: (entry: Entry) => void;
-  discover: () => void;
 }) {
-  const { t, locale } = useAppLanguage();
+  const { t } = useAppLanguage();
   const { width, height } = useWindowDimensions();
+  const { mark } = useTour();
   const compact = width < 360 || height < 680;
   return (
     <>
@@ -202,7 +196,10 @@ export function Dashboard({
         >
           {t('Welcome back.', 'फिर स्वागत है।', 'पुन्हा स्वागत आहे.')}
         </Text>
-        <TactilePress onPress={() => go('Library')} style={[ui.row, { gap: 6, minHeight: 48 }]}>
+        <TactilePress
+          onPress={() => go('Library')}
+          style={[ui.row, mark(5), { gap: 6, minHeight: 48 }]}
+        >
           <ArrowLeftRight size={16} color={c.forest} />
           <Text style={[ui.label, { fontSize: 14 }]}>
             {t('Switch book', 'किताब बदलें', 'पुस्तक बदला')}
@@ -236,7 +233,7 @@ export function Dashboard({
             <TactilePress
               accessibilityLabel={t('Open journal', 'डायरी खोलें', 'दैनंदिनी उघडा')}
               onPress={() => go('Journal')}
-              style={[ui.row, { minHeight: 48, gap: 6 }]}
+              style={[ui.row, mark(5), { minHeight: 48, gap: 6 }]}
             >
               <NotebookText color={c.forest} size={16} />
               <Text style={[ui.label, { fontSize: 14, flexShrink: 1 }]}>
@@ -252,6 +249,7 @@ export function Dashboard({
       <SectionRise delay={95} style={{ gap: 12 }}>
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <Action
+            target={0}
             title={t('Reflect', 'मन की बात', 'मनातलं लिहा')}
             caption={t('What stayed with you today?', 'आज क्या याद रह गया?', 'आज काय लक्षात राहिलं?')}
             icon={NotebookPen}
@@ -260,6 +258,7 @@ export function Dashboard({
             onPress={() => start('direct')}
           />
           <Action
+            target={1}
             title={t('Recall', 'दोहराएँ', 'उजळणी')}
             caption={t('Revisit your reflections', 'अपने विचार फिर पढ़ें', 'तुमचे विचार पुन्हा वाचा')}
             icon={Layers}
@@ -272,6 +271,7 @@ export function Dashboard({
         </Text>
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <Action
+            target={2}
             title={t('Scan a page', 'पन्ना स्कैन करें', 'पान स्कॅन करा')}
             icon={ScanText}
             color="#F5E5D6"
@@ -279,6 +279,7 @@ export function Dashboard({
             onPress={() => start('guided')}
           />
           <Action
+            target={3}
             title={t('Difficult word', 'कठिन शब्द', 'कठीण शब्द')}
             icon={BookA}
             color="#E7E6F3"
@@ -286,65 +287,6 @@ export function Dashboard({
             onPress={lookup}
           />
         </View>
-      </SectionRise>
-      <Connections token={token} />
-      <SectionRise delay={135} style={{ gap: 6 }}>
-        <View style={[ui.row, { justifyContent: 'space-between' }]}>
-          <Text style={[ui.title, { fontSize: 21, flexShrink: 1 }]}>
-            {t('From your journal', 'आपकी डायरी से', 'तुमच्या दैनंदिनीतून')}
-          </Text>
-          <TactilePress onPress={() => go('Journal')} style={[ui.row, { minHeight: 48, gap: 3 }]}>
-            <Text style={[ui.label, { fontSize: 14 }]}>{t('View all', 'सभी देखें', 'सर्व पहा')}</Text>
-            <ChevronRight color={c.forest} size={15} />
-          </TactilePress>
-        </View>
-        <TactilePress
-          onPress={() => (latestEntry ? openEntry(latestEntry) : start('direct'))}
-          style={styles.latestCard}
-        >
-          <Text style={ui.eyebrow}>
-            {latestEntry
-              ? new Date(latestEntry.createdAt).toLocaleDateString(locale, {
-                  month: 'long',
-                  day: 'numeric',
-                })
-              : t('Your first reflection', 'आपका पहला विचार', 'तुमचा पहिला विचार')}
-          </Text>
-          <Text style={ui.prose} numberOfLines={3}>
-            {latestEntry
-              ? latestEntry.approved?.note || latestEntry.original
-              : t(
-                  'What made you pause on the page today?',
-                  'आज किस बात ने आपको सोचने पर मजबूर किया?',
-                  'आज काय वाचून तुम्ही थांबलात?',
-                )}
-          </Text>
-          <View style={[ui.row, { gap: 4 }]}>
-            <Text style={[ui.label, { fontSize: 14 }]}>
-              {latestEntry
-                ? t('Open reflection', 'विचार पढ़ें', 'विचार वाचा')
-                : t('Write a reflection', 'विचार लिखें', 'विचार लिहा')}
-            </Text>
-            <ChevronRight color={c.forest} size={15} />
-          </View>
-        </TactilePress>
-      </SectionRise>
-      <SectionRise delay={170}>
-        <TactilePress onPress={openWords} style={styles.explore}>
-          <BookA size={21} color={c.forest} />
-          <Text style={[ui.label, { flex: 1 }]}>{t('Word library', 'शब्द संग्रह', 'शब्दसंग्रह')}</Text>
-          <Text style={ui.small}>
-            {wordCount} {t('saved', 'सहेजे', 'जतन केले')}
-          </Text>
-          <ChevronRight size={17} color={c.forest} />
-        </TactilePress>
-        <TactilePress onPress={discover} style={styles.explore}>
-          <Compass size={21} color={c.forest} />
-          <Text style={[ui.label, { flex: 1 }]}>
-            {t('Discover your next read', 'अगली किताब खोजें', 'पुढचं पुस्तक शोधा')}
-          </Text>
-          <ChevronRight size={17} color={c.forest} />
-        </TactilePress>
       </SectionRise>
     </>
   );
@@ -567,20 +509,6 @@ const styles = StyleSheet.create({
     padding: 18,
     paddingBottom: 36,
     overflow: 'hidden',
-  },
-  explore: {
-    ...ui.row,
-    minHeight: 60,
-    borderBottomWidth: 1,
-    borderBottomColor: c.line,
-  },
-  latestCard: {
-    borderRadius: 18,
-    backgroundColor: c.paper,
-    padding: 14,
-    gap: 6,
-    borderWidth: 1,
-    borderColor: '#E2DED0',
   },
   empty: { alignItems: 'stretch', gap: 16 },
   pager: {

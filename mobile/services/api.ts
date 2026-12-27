@@ -25,8 +25,8 @@ export function apiFetch(path: string, options?: RequestInit) {
   return fetch(apiUrl(path), options);
 }
 
-export function liveSocket(token: string, language: string) {
-  const url = apiUrl('/reading/live/' + language).replace(/^http/, 'ws');
+export function liveSocket(token: string, language: string, route: 'live' | 'dictate' = 'live') {
+  const url = apiUrl('/reading/' + route + '/' + language).replace(/^http/, 'ws');
   // React Native supports handshake headers as a third argument, unlike the DOM constructor.
   const NativeSocket = WebSocket as unknown as new (
     url: string,

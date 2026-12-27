@@ -1,5 +1,6 @@
+import { useTour } from './tourContext';
 import { useAppLanguage } from '../i18n';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useRef, useEffect, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Image,
@@ -139,6 +140,18 @@ export function Page({
   header?: ReactNode;
 }) {
   const { width } = useWindowDimensions();
+  const { step } = useTour();
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const wasTouring = useRef(false);
+  useEffect(() => {
+    if (step < 0 && !wasTouring.current) return;
+    wasTouring.current = step >= 0;
+    const timer = setTimeout(() => {
+      if (step >= 0 && step < 4) scroll.current?.scrollToEnd({ animated: false });
+      else scroll.current?.scrollTo({ y: 0, animated: false });
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [step, width]);
   const inset = width < 360 ? 16 : 20;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
@@ -148,6 +161,8 @@ export function Page({
       >
         {header}
         <ScrollView
+          ref={scroll}
+          scrollEnabled={step < 0}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -159,6 +174,8 @@ export function Page({
           }}
         >
           <View
+            pointerEvents={step >= 0 ? 'none' : 'auto'}
+            accessibilityElementsHidden={step >= 0}
             style={{
               flexGrow: 1,
               gap: width < 360 ? 12 : 16,
@@ -177,14 +194,30 @@ export function Page({
 }
 
 export function Brand({ children }: { children?: ReactNode }) {
+  const { width } = useWindowDimensions();
   return (
-    <View style={[ui.row, { justifyContent: 'space-between', minHeight: 48 }]}>
+    <View style={[ui.row, { justifyContent: 'space-between', minHeight: 48, gap: 6 }]}>
       <View style={[ui.row, { gap: 7, flexShrink: 1 }]}>
         <Image
           source={require('../assets/images/afterword-icon.png')}
-          style={{ width: 34, height: 34 }}
+          resizeMode="contain"
+          style={{ width: width < 360 ? 28 : 32, height: 32 }}
         />
-        <Text style={[ui.title, { fontSize: 23, letterSpacing: -1.1, flexShrink: 1 }]}>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.65}
+          maxFontSizeMultiplier={1.1}
+          style={[
+            ui.title,
+            {
+              fontSize: width < 360 ? 20 : 23,
+              letterSpacing: -0.8,
+              flexShrink: 1,
+              paddingRight: 4,
+            },
+          ]}
+        >
           {theme.name}
         </Text>
       </View>
@@ -279,6 +312,7 @@ export function BookInfo({
   children?: ReactNode;
 }) {
   const { t } = useAppLanguage();
+  const { mark } = useTour();
   const width = compact ? (current ? 74 : 54) : 86;
   const coverNode = (
     <View style={{ position: 'relative' }}>
@@ -319,6 +353,7 @@ export function BookInfo({
       {onEditCover ? (
         <TouchableOpacity
           accessibilityRole="button"
+          style={current ? mark(5) : undefined}
           accessibilityLabel={`Edit cover for ${book.title}`}
           onPress={onEditCover}
           hitSlop={6}

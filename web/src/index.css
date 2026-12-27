@@ -560,41 +560,6 @@ blockquote {
 .actions button:first-child .action-icon {
   background: #ffffff21;
 }
-.excerpt {
-  border: 1px solid #e1dfd2;
-  padding: 22px 26px;
-  background: #fffefa;
-  display: grid;
-  text-align: left;
-  gap: 12px;
-  width: 100%;
-  border-radius: 16px;
-}
-.excerpt:hover {
-  border-color: #8d9e84;
-}
-.explore {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  text-align: left;
-  width: 100%;
-  border-top: 1px solid #dcdccf;
-  padding: 18px 4px;
-  font-size: 0.91rem;
-  color: #526358;
-}
-.explore span {
-  flex: 1;
-}
-.explore strong {
-  display: block;
-  color: #214c3b;
-  font-size: 1.06rem;
-}
-.explore:hover strong {
-  text-decoration: underline;
-}
 @media (max-width: 1023px) {
   .site-bar nav button {
     padding: 0 12px;
@@ -686,9 +651,6 @@ blockquote {
   }
   .reading-tool strong {
     font-size: 1rem;
-  }
-  .excerpt {
-    padding: 18px;
   }
 }
 

@@ -1,3 +1,5 @@
+import { Connections } from './components/Connections';
+import { Walkthrough } from './components/Walkthrough';
 import { useAppLanguage, AppLanguageButton } from './i18n';
 import { Brand } from './components/Brand';
 import { useEffect, useRef, useState } from 'react';
@@ -348,26 +350,30 @@ export function App() {
           )}
           <div className="flex gap-2 items-center">
             {book && (
-              <WordBubble
-                open={lookupOpen}
-                setOpen={setLookupOpen}
-                token={data.token}
-                defaultLanguage={data.reader.language}
-                currentBookId={book?._id}
-                words={data.words}
-                onWordSaved={(entry) => {
-                  setData((prev) =>
-                    prev
-                      ? {
-                          ...prev,
-                          words: [entry, ...prev.words.filter((w) => w._id !== entry._id)],
-                        }
-                      : prev,
-                  );
-                  showToast(`Saved “${entry.word}”`);
-                }}
-                onOpenLibrary={() => setWordsOpen(true)}
-              />
+              <>
+                {tab === 'Home' && <Walkthrough />}
+                <WordBubble
+                  hideButton={tab === 'Home'}
+                  open={lookupOpen}
+                  setOpen={setLookupOpen}
+                  token={data.token}
+                  defaultLanguage={data.reader.language}
+                  currentBookId={book?._id}
+                  words={data.words}
+                  onWordSaved={(entry) => {
+                    setData((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            words: [entry, ...prev.words.filter((w) => w._id !== entry._id)],
+                          }
+                        : prev,
+                    );
+                    showToast(`Saved “${entry.word}”`);
+                  }}
+                  onOpenLibrary={() => setWordsOpen(true)}
+                />
+              </>
             )}
             <button
               type="button"
@@ -524,20 +530,14 @@ export function App() {
         ) : tab === 'Home' ? (
           <Dashboard
             lookup={() => setLookupOpen(true)}
-            token={data.token}
             book={book}
             count={data.entries.length}
-            wordCount={data.words.length}
             onGoJournal={() => go('Journal')}
-            onOpenWords={() => setWordsOpen(true)}
-            latestEntry={data.entries[0]}
             onStartReading={() => setMode('guided')}
             onStartReflect={() => setMode('direct')}
             onGoRecall={() => setTab('Recall')}
             onGoLibrary={() => setTab('Library')}
-            onOpenDiscover={() => setDiscoverOpen(true)}
             onEditCover={() => setEditingBook(book)}
-            onOpenEntry={setSelectedEntry}
           />
         ) : tab === 'Library' ? (
           <LibraryView
@@ -550,12 +550,15 @@ export function App() {
             onOpenDiscover={() => setDiscoverOpen(true)}
           />
         ) : tab === 'Journal' ? (
-          <JournalView
-            book={book}
-            entries={data.entries}
-            onReflect={() => setMode('direct')}
-            onOpenEntry={setSelectedEntry}
-          />
+          <>
+            <JournalView
+              book={book}
+              entries={data.entries}
+              onReflect={() => setMode('direct')}
+              onOpenEntry={setSelectedEntry}
+            />
+            <Connections token={data.token} />
+          </>
         ) : (
           <RecallView
             key={data.entries.length}

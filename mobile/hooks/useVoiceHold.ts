@@ -5,7 +5,6 @@ import {
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
 } from 'expo-audio';
-import * as Speech from 'expo-speech';
 import { File } from 'expo-file-system';
 import { useAppLanguage } from '../i18n';
 
@@ -93,7 +92,6 @@ export function useVoiceHold(
     report('');
     try {
       pause();
-      void Speech.stop().catch(() => {});
       if (!(await requestRecordingPermissionsAsync()).granted) {
         report(
           t(

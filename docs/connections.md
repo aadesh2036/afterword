@@ -2,7 +2,7 @@
 
 [Watch the demo](branding/connections-demo.mp4) featuring example reflections from *Atomic Habits* and *Deep Work* in a simulated mobile session.
 
-Save a reflection as usual. Home shows connections when ideas from different books have something specific in common or offer contrasting perspectives. Select either book to read the original. Dismissal hides that pair without changing the journal.
+Save a reflection as usual. Journal shows connections when ideas from different books have something specific in common or offer contrasting perspectives. Select either book to read the original. Dismissal hides that pair without changing the journal.
 
 ## Backend setup
 
@@ -42,4 +42,4 @@ Discovery runs serially per reader in each API process. MongoDB stores pending, 
 - `DELETE /connections/:id` persists dismissal for the reader.
 - `POST /connections/retry` requeues one failed task or a claim older than three minutes. The limit is five requests per reader per minute.
 
-Run `npm test` in `backend/` for MongoDB transaction and fallback tests with simulated provider responses and vector hits. For a live check, save related reflections under two different books, return to Home and open both sources. Dismiss the card and reload. Check that a second account cannot see the pair. A weak match can legitimately yield no card.
+Run `npm test` in `backend/` for MongoDB transaction and fallback tests with simulated provider responses and vector hits. For a live check, save related reflections under two different books, open Journal and open both sources. Dismiss the card and reload. Check that a second account cannot see the pair. A weak match can legitimately yield no card.

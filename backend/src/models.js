@@ -69,7 +69,7 @@ const item = new Schema({
     explanation: text(4000),
     example: text(1000),
     translation: text(12000),
-    note: text(4000),
+    note: text(12000),
     learning: text(2000),
     personalInsight: text(2000),
   }, { _id: false, strict: 'throw' }),
