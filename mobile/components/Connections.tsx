@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
 import { request, type Entry } from '../services/journal';
 import { Modal, Text, View } from 'react-native';
@@ -7,16 +8,10 @@ import { Page, ui, palette as c } from './JournalUI';
 import { EntryDetails } from './LibraryViews';
 
 type Source = { book: string; id: string; title: string; text: string };
-const labels = {
-  shared: 'Shared idea',
-  contrast: 'Different views',
-  complement: 'Complementary ideas',
-  application: 'Idea in practice',
-};
 type Card = {
   _id: string;
   title: string;
-  relation: keyof typeof labels;
+  relation: 'shared' | 'contrast' | 'complement' | 'application';
   pair: Source[];
   explanation: string;
   question?: string;
@@ -87,6 +82,13 @@ function useConnections(token: string) {
 }
 
 export function Connections({ token }: { token: string }) {
+  const { t } = useAppLanguage();
+  const labels = {
+    shared: t('Shared idea', 'समान विचार', 'समान विचार'),
+    contrast: t('Different views', 'अलग दृष्टिकोण', 'वेगळे दृष्टिकोन'),
+    complement: t('Complementary ideas', 'पूरक विचार', 'पूरक विचार'),
+    application: t('Idea in practice', 'विचार का उपयोग', 'विचाराचा वापर'),
+  };
   const { canRefresh, feed, card, original, error, act, busy, close, next } = useConnections(token);
   if (!feed && !error) return null;
   return (
@@ -94,7 +96,7 @@ export function Connections({ token }: { token: string }) {
       <View style={ui.row}>
         <Link2 size={22} color={c.forest} />
         <Text accessibilityRole="header" style={[ui.title, { fontSize: 23 }]}>
-          Connections
+          {t('Connections', 'विचारों के बीच संबंध', 'विचारांचे धागे')}
         </Text>
       </View>
       {card ? (
@@ -126,11 +128,11 @@ export function Connections({ token }: { token: string }) {
               onPress={() => act('dismiss')}
               style={{ minHeight: 48, justifyContent: 'center' }}
             >
-              <Text style={ui.small}>Dismiss</Text>
+              <Text style={ui.small}>{t('Dismiss', 'हटाएँ', 'बाजूला ठेवा')}</Text>
             </TactilePress>
             {feed && feed.cards.length > 1 && (
               <TactilePress onPress={next} style={[ui.row, { minHeight: 48 }]}>
-                <Text style={ui.label}>Next</Text>
+                <Text style={ui.label}>{t('Next', 'अगला', 'पुढे')}</Text>
                 <ChevronRight size={18} color={c.forest} />
               </TactilePress>
             )}
@@ -140,8 +142,16 @@ export function Connections({ token }: { token: string }) {
         !error && (
           <Text style={ui.small}>
             {feed?.pending
-              ? 'Looking for links across your books…'
-              : 'When ideas from different books connect, you’ll find them here.'}
+              ? t(
+                  'Looking for links across your books…',
+                  'किताबों में संबंध खोज रहे हैं…',
+                  'पुस्तकांमधले दुवे शोधत आहोत…',
+                )
+              : t(
+                  'When ideas from different books connect, you’ll find them here.',
+                  'अलग-अलग किताबों के विचारों का संबंध यहाँ दिखेगा।',
+                  'वेगवेगळ्या पुस्तकांतील विचारांचे दुवे इथे दिसतील.',
+                )}
           </Text>
         )
       )}
@@ -152,7 +162,11 @@ export function Connections({ token }: { token: string }) {
           onPress={() => act(canRefresh && !feed?.retry ? 'refresh' : 'retry')}
           style={{ minHeight: 48, justifyContent: 'center' }}
         >
-          <Text style={ui.label}>{canRefresh && !feed?.retry ? 'Refresh' : 'Retry discovery'}</Text>
+          <Text style={ui.label}>
+            {canRefresh && !feed?.retry
+              ? t('Refresh', 'फिर देखें', 'पुन्हा पहा')
+              : t('Retry discovery', 'फिर खोजें', 'पुन्हा शोधा')}
+          </Text>
         </TactilePress>
       )}
       {original && (

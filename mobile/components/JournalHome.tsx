@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import { Connections } from './Connections';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useEffect, useState } from 'react';
@@ -13,11 +14,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import {
   ArrowUpRight,
+  NotebookPen,
+  ScanText,
+  Layers,
   BookOpen,
   ChevronLeft,
   ChevronRight,
   House,
-  PenLine,
   Compass,
   BookA,
   ArrowLeftRight,
@@ -38,11 +41,18 @@ import {
 } from './Motion';
 import type { Book, Entry } from '../services/journal';
 
-const tabs = { Home: House, Library: BookOpen, Journal: NotebookText, Recall: History };
+const tabs = { Home: House, Journal: NotebookText, Recall: History, Library: BookOpen };
 const tabKeys = Object.keys(tabs) as Tab[];
 export type Tab = keyof typeof tabs;
 
 export function Navigation({ tab, go }: { tab: Tab; go: (tab: Tab) => void }) {
+  const { t } = useAppLanguage();
+  const tabNames = {
+    Home: t('Home', 'होम', 'मुख्य पान'),
+    Journal: t('Journal', 'डायरी', 'दैनंदिनी'),
+    Recall: t('Recall', 'दोहराएँ', 'उजळणी'),
+    Library: t('Library', 'पुस्तकालय', 'ग्रंथालय'),
+  };
   const [barWidth, setBarWidth] = useState(0);
   const motion = useSafeMotion();
   const activeIndex = tabKeys.indexOf(tab);
@@ -100,7 +110,7 @@ export function Navigation({ tab, go }: { tab: Tab; go: (tab: Tab) => void }) {
               />
             </Animated.View>
             <Text style={[active ? ui.label : ui.small, { fontSize: 12, lineHeight: 17 }]}>
-              {name}
+              {tabNames[name]}
             </Text>
           </TouchableOpacity>
         );
@@ -114,56 +124,47 @@ function Action({
   caption,
   icon: Icon,
   color,
+  ink = c.ink,
   onPress,
-  compact = false,
 }: {
   title: string;
-  caption: string;
+  caption?: string;
   icon: LucideIcon;
   color: string;
+  ink?: string;
   onPress: () => void;
-  compact?: boolean;
 }) {
-  const ink = color === c.forest ? c.paper : c.ink;
+  const { width } = useWindowDimensions();
+  const small = width < 375;
   return (
     <TactilePress
       onPress={onPress}
-      scaleTo={0.975}
       style={[
         styles.action,
-        compact && { minHeight: 70, padding: 10, gap: 9 },
-        { backgroundColor: color },
+        { backgroundColor: color, padding: small ? 12 : 16, minHeight: caption ? 148 : 92 },
       ]}
     >
-      <View
-        style={[styles.icon, { backgroundColor: color === c.forest ? '#FFFFFF18' : '#FFFFFF60' }]}
+      <View style={[ui.row, { justifyContent: 'space-between' }]}>
+        <Icon size={caption ? 34 : 26} color={ink} strokeWidth={1.7} />
+        {caption && <ArrowUpRight color={ink} size={19} />}
+      </View>
+      <Text
+        style={[
+          caption ? ui.title : ui.label,
+          { color: ink, fontSize: caption ? 23 : small ? 15 : 16, lineHeight: caption ? 30 : 22 },
+        ]}
       >
-        <Icon size={23} color={ink} strokeWidth={1.8} />
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text
-          style={[
-            ui.title,
-            { color: ink, fontSize: compact ? 16 : 18, lineHeight: compact ? 20 : 23 },
-          ]}
-        >
-          {title}
-        </Text>
-        <Text
-          style={[
-            ui.small,
-            { color: ink, fontSize: compact ? 12 : 13, lineHeight: compact ? 16 : 18 },
-          ]}
-        >
-          {caption}
-        </Text>
-      </View>
-      <ArrowUpRight color={ink} size={19} strokeWidth={1.8} />
+        {title}
+      </Text>
+      {caption && (
+        <Text style={[ui.small, { color: ink, fontSize: 14, lineHeight: 19 }]}>{caption}</Text>
+      )}
     </TactilePress>
   );
 }
 
 export function Dashboard({
+  lookup,
   token,
   book,
   count,
@@ -180,6 +181,7 @@ export function Dashboard({
   count: number;
   latestEntry?: Entry;
   token: string;
+  lookup: () => void;
   wordCount: number;
   openWords: () => void;
   go: (tab: Tab) => void;
@@ -188,6 +190,7 @@ export function Dashboard({
   openEntry: (entry: Entry) => void;
   discover: () => void;
 }) {
+  const { t, locale } = useAppLanguage();
   const { width, height } = useWindowDimensions();
   const compact = width < 360 || height < 680;
   return (
@@ -197,11 +200,13 @@ export function Dashboard({
           accessibilityRole="header"
           style={[ui.title, { fontSize: compact ? 21 : 25, flexShrink: 1 }]}
         >
-          Welcome back.
+          {t('Welcome back.', 'फिर स्वागत है।', 'पुन्हा स्वागत आहे.')}
         </Text>
         <TactilePress onPress={() => go('Library')} style={[ui.row, { gap: 6, minHeight: 48 }]}>
           <ArrowLeftRight size={16} color={c.forest} />
-          <Text style={[ui.label, { fontSize: 14 }]}>Switch book</Text>
+          <Text style={[ui.label, { fontSize: 14 }]}>
+            {t('Switch book', 'किताब बदलें', 'पुस्तक बदला')}
+          </Text>
         </TactilePress>
       </SectionRise>
       <SectionRise delay={45}>
@@ -227,53 +232,69 @@ export function Dashboard({
               <Rect width="100%" height="100%" fill="url(#fade)" />
             </Svg>
           </View>
-          <BookInfo book={book} compact={compact} onEditCover={editCover} animateCover current>
+          <BookInfo book={book} compact onEditCover={editCover} animateCover current>
             <TactilePress
-              accessibilityLabel="Open journal"
+              accessibilityLabel={t('Open journal', 'डायरी खोलें', 'दैनंदिनी उघडा')}
               onPress={() => go('Journal')}
               style={[ui.row, { minHeight: 48, gap: 6 }]}
             >
               <NotebookText color={c.forest} size={16} />
               <Text style={[ui.label, { fontSize: 14, flexShrink: 1 }]}>
-                {count ? count + (count === 1 ? ' reflection' : ' reflections') : 'Open journal'}
+                {count
+                  ? count + t(count === 1 ? ' reflection' : ' reflections', ' विचार', ' विचार')
+                  : t('Open journal', 'डायरी खोलें', 'दैनंदिनी उघडा')}
               </Text>
               <ChevronRight color={c.forest} size={16} />
             </TactilePress>
           </BookInfo>
         </View>
       </SectionRise>
-      <SectionRise delay={95} style={{ gap: 10 }}>
-        <Action
-          compact={compact}
-          title="Read & understand"
-          caption="Talk through a passage"
-          icon={BookOpen}
-          color={c.forest}
-          onPress={() => start('guided')}
-        />
-        <Action
-          compact={compact}
-          title="Reflect"
-          caption="Speak or write a thought"
-          icon={PenLine}
-          color={c.mist}
-          onPress={() => start('direct')}
-        />
-        <Action
-          compact={compact}
-          title="Recall"
-          caption="Revisit your reflections"
-          icon={History}
-          color="#F4E6D7"
-          onPress={() => go('Recall')}
-        />
+      <SectionRise delay={95} style={{ gap: 12 }}>
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <Action
+            title={t('Reflect', 'मन की बात', 'मनातलं लिहा')}
+            caption={t('What stayed with you today?', 'आज क्या याद रह गया?', 'आज काय लक्षात राहिलं?')}
+            icon={NotebookPen}
+            color={c.forest}
+            ink={c.paper}
+            onPress={() => start('direct')}
+          />
+          <Action
+            title={t('Recall', 'दोहराएँ', 'उजळणी')}
+            caption={t('Revisit your reflections', 'अपने विचार फिर पढ़ें', 'तुमचे विचार पुन्हा वाचा')}
+            icon={Layers}
+            color={c.mist}
+            onPress={() => go('Recall')}
+          />
+        </View>
+        <Text style={[ui.eyebrow, { marginTop: 5 }]}>
+          {t('Reading tools', 'पढ़ने में मदद', 'वाचनासाठी मदत')}
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <Action
+            title={t('Scan a page', 'पन्ना स्कैन करें', 'पान स्कॅन करा')}
+            icon={ScanText}
+            color="#F5E5D6"
+            ink="#774328"
+            onPress={() => start('guided')}
+          />
+          <Action
+            title={t('Difficult word', 'कठिन शब्द', 'कठीण शब्द')}
+            icon={BookA}
+            color="#E7E6F3"
+            ink="#4E4669"
+            onPress={lookup}
+          />
+        </View>
       </SectionRise>
       <Connections token={token} />
       <SectionRise delay={135} style={{ gap: 6 }}>
         <View style={[ui.row, { justifyContent: 'space-between' }]}>
-          <Text style={[ui.title, { fontSize: 21, flexShrink: 1 }]}>From your journal</Text>
+          <Text style={[ui.title, { fontSize: 21, flexShrink: 1 }]}>
+            {t('From your journal', 'आपकी डायरी से', 'तुमच्या दैनंदिनीतून')}
+          </Text>
           <TactilePress onPress={() => go('Journal')} style={[ui.row, { minHeight: 48, gap: 3 }]}>
-            <Text style={[ui.label, { fontSize: 14 }]}>View all</Text>
+            <Text style={[ui.label, { fontSize: 14 }]}>{t('View all', 'सभी देखें', 'सर्व पहा')}</Text>
             <ChevronRight color={c.forest} size={15} />
           </TactilePress>
         </View>
@@ -283,20 +304,26 @@ export function Dashboard({
         >
           <Text style={ui.eyebrow}>
             {latestEntry
-              ? new Date(latestEntry.createdAt).toLocaleDateString(undefined, {
+              ? new Date(latestEntry.createdAt).toLocaleDateString(locale, {
                   month: 'long',
                   day: 'numeric',
                 })
-              : 'Your first reflection'}
+              : t('Your first reflection', 'आपका पहला विचार', 'तुमचा पहिला विचार')}
           </Text>
           <Text style={ui.prose} numberOfLines={3}>
             {latestEntry
               ? latestEntry.approved?.note || latestEntry.original
-              : 'What made you pause on the page today?'}
+              : t(
+                  'What made you pause on the page today?',
+                  'आज किस बात ने आपको सोचने पर मजबूर किया?',
+                  'आज काय वाचून तुम्ही थांबलात?',
+                )}
           </Text>
           <View style={[ui.row, { gap: 4 }]}>
             <Text style={[ui.label, { fontSize: 14 }]}>
-              {latestEntry ? 'Open reflection' : 'Write a reflection'}
+              {latestEntry
+                ? t('Open reflection', 'विचार पढ़ें', 'विचार वाचा')
+                : t('Write a reflection', 'विचार लिखें', 'विचार लिहा')}
             </Text>
             <ChevronRight color={c.forest} size={15} />
           </View>
@@ -305,13 +332,17 @@ export function Dashboard({
       <SectionRise delay={170}>
         <TactilePress onPress={openWords} style={styles.explore}>
           <BookA size={21} color={c.forest} />
-          <Text style={[ui.label, { flex: 1 }]}>Word library</Text>
-          <Text style={ui.small}>{wordCount} saved</Text>
+          <Text style={[ui.label, { flex: 1 }]}>{t('Word library', 'शब्द संग्रह', 'शब्दसंग्रह')}</Text>
+          <Text style={ui.small}>
+            {wordCount} {t('saved', 'सहेजे', 'जतन केले')}
+          </Text>
           <ChevronRight size={17} color={c.forest} />
         </TactilePress>
         <TactilePress onPress={discover} style={styles.explore}>
           <Compass size={21} color={c.forest} />
-          <Text style={[ui.label, { flex: 1 }]}>Discover your next read</Text>
+          <Text style={[ui.label, { flex: 1 }]}>
+            {t('Discover your next read', 'अगली किताब खोजें', 'पुढचं पुस्तक शोधा')}
+          </Text>
           <ChevronRight size={17} color={c.forest} />
         </TactilePress>
       </SectionRise>
@@ -328,6 +359,7 @@ export function Recall({
   reflect: () => void;
   open: (entry: Entry) => void;
 }) {
+  const { t, locale } = useAppLanguage();
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const entry = entries[index];
@@ -344,14 +376,22 @@ export function Recall({
           <View style={styles.icon}>
             <History color={c.forest} size={24} />
           </View>
-          <Text style={ui.label}>An idea worth revisiting</Text>
-          <Copy>Save your first reflection to review it here.</Copy>
-          <Button title="Reflect" onPress={reflect} />
+          <Text style={ui.label}>
+            {t('An idea worth revisiting', 'फिर से सोचें', 'पुन्हा विचार करा')}
+          </Text>
+          <Copy>
+            {t(
+              'Save your first reflection to review it here.',
+              'पहले अपना एक विचार सहेजें।',
+              'आधी तुमचा पहिला विचार जतन करा.',
+            )}
+          </Copy>
+          <Button title={t('Reflect', 'मन की बात', 'मनातलं लिहा')} onPress={reflect} />
         </View>
       </SectionRise>
     );
 
-  const date = new Date(entry.createdAt).toLocaleDateString(undefined, {
+  const date = new Date(entry.createdAt).toLocaleDateString(locale, {
     day: 'numeric',
     month: 'long',
   });
@@ -374,14 +414,27 @@ export function Recall({
         </Text>
       )}
       <View>
-        <Text style={[ui.small, { color: c.forest, marginBottom: 6 }]}>THINK BACK</Text>
+        <Text style={[ui.small, { color: c.forest, marginBottom: 6 }]}>
+          {t('THINK BACK', 'याद करें', 'आठवून पहा')}
+        </Text>
         <Text style={[ui.title, { fontSize: 23, lineHeight: 30 }]}>
           {entry.passage
-            ? 'What did this passage mean to you?'
-            : 'What idea did you want to remember from this reading?'}
+            ? t(
+                'What did this passage mean to you?',
+                'इस अंश का आपके लिए क्या मतलब था?',
+                'तुमच्यासाठी या उताऱ्याचा अर्थ काय होता?',
+              )
+            : t(
+                'What idea did you want to remember from this reading?',
+                'इससे आप क्या याद रखना चाहते थे?',
+                'या वाचनातून काय लक्षात ठेवायचं होतं?',
+              )}
         </Text>
       </View>
-      <Button title="Reveal reflection" onPress={() => setRevealed(true)} />
+      <Button
+        title={t('Reveal reflection', 'विचार देखें', 'विचार पहा')}
+        onPress={() => setRevealed(true)}
+      />
     </View>
   );
 
@@ -399,21 +452,27 @@ export function Recall({
         <Text style={[ui.small, { flex: 1 }]}>{meta}</Text>
       </View>
       <View>
-        <Text style={[ui.small, { color: c.forest, marginBottom: 6 }]}>YOUR REFLECTION</Text>
+        <Text style={[ui.small, { color: c.forest, marginBottom: 6 }]}>
+          {t('YOUR REFLECTION', 'आपका विचार', 'तुमचा विचार')}
+        </Text>
         <Text selectable style={ui.prose}>
           {entry.approved?.note || entry.original}
         </Text>
       </View>
-      <Button title="Hide reflection" light onPress={() => setRevealed(false)} />
+      <Button
+        title={t('Hide reflection', 'विचार छिपाएँ', 'विचार लपवा')}
+        light
+        onPress={() => setRevealed(false)}
+      />
     </View>
   );
 
   return (
     <>
       <View style={[ui.row, { justifyContent: 'space-between' }]}>
-        <Text style={ui.label}>Recall practice</Text>
+        <Text style={ui.label}>{t('Recall practice', 'याद करने का अभ्यास', 'उजळणी')}</Text>
         <Text style={ui.small}>
-          {index + 1} of {entries.length}
+          {index + 1} / {entries.length}
         </Text>
       </View>
       <AnimatedMeter
@@ -442,14 +501,20 @@ export function Recall({
             style={[styles.pager, { opacity: entries[index + delta] ? 1 : 0.4 }]}
           >
             {delta === -1 && <ChevronLeft color={c.ink} size={20} />}
-            <Text style={ui.label}>{delta === 1 ? 'Next' : 'Previous'}</Text>
+            <Text style={ui.label}>
+              {delta === 1 ? t('Next', 'अगला', 'पुढे') : t('Previous', 'पिछला', 'मागे')}
+            </Text>
             {delta === 1 && <ChevronRight color={c.ink} size={20} />}
           </TactilePress>
         ))}
       </View>
       {revealed && (
         <SectionRise delay={40}>
-          <Button title="Open journal entry" light onPress={() => open(entry)} />
+          <Button
+            title={t('Open journal entry', 'डायरी का पन्ना खोलें', 'दैनंदिनीतील नोंद उघडा')}
+            light
+            onPress={() => open(entry)}
+          />
         </SectionRise>
       )}
     </>
@@ -483,11 +548,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   action: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: 76,
-    gap: 12,
-    padding: 13,
+    flex: 1,
+    gap: 7,
+    justifyContent: 'space-between',
     borderRadius: 20,
   },
   icon: {
@@ -502,7 +565,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     backgroundColor: '#FFF0D9',
     padding: 18,
-    paddingBottom: 55,
+    paddingBottom: 36,
     overflow: 'hidden',
   },
   explore: {

@@ -1,3 +1,4 @@
+import { useAppLanguage, AppLanguageButton } from '../i18n';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
@@ -14,24 +15,65 @@ import { Brand, Page, palette as c, ui } from './JournalUI';
 import { QuoteReveal, SectionRise, SPRING_TACTILE, TactilePress, useSafeMotion } from './Motion';
 
 // Original short prompts, available offline without a model or network call.
-const quotes = [
-  'A single page can change the way you see the day.',
-  'Read with curiosity. Leave a little room for wonder.',
-  'Every great idea begins with someone paying attention.',
-  'A few quiet pages today make room for new thoughts tomorrow.',
-  'Take your time. The best parts of a book are worth keeping.',
-  'One good sentence can stay with you for a lifetime.',
-  'Let the next page surprise you.',
-  'A small reading habit can open a very big world.',
-  'Your thoughts are part of the story, too.',
-  'Carry one idea with you when you close the book.',
-];
-
 export function Welcome({ continueReading }: { continueReading: (signup: boolean) => void }) {
+  const { t } = useAppLanguage();
   const { width, height } = useWindowDimensions();
   const compact = height < 710;
   const mascotSize = Math.min(width - 52, height * (compact ? 0.28 : 0.36), 380);
   const size = Math.min(width * 0.102, compact ? 34 : 42);
+  const quotes = [
+    t(
+      'A single page can change the way you see the day.',
+      'एक पन्ना भी आपका नज़रिया बदल सकता है।',
+      'एक पानही तुमचा दृष्टिकोन बदलू शकते.',
+    ),
+    t(
+      'Read with curiosity. Leave a little room for wonder.',
+      'जिज्ञासा से पढ़ें। कुछ नया खोजें।',
+      'कुतूहलाने वाचा. काहीतरी नवीन शोधा.',
+    ),
+    t(
+      'Every great idea begins with someone paying attention.',
+      'हर अच्छे विचार की शुरुआत ध्यान देने से होती है।',
+      'प्रत्येक उत्तम विचाराची सुरुवात बारकाईने पाहण्यातून होते.',
+    ),
+    t(
+      'A few quiet pages today make room for new thoughts tomorrow.',
+      'आज सुकून से पढ़े पन्ने कल नए विचार जगाते हैं।',
+      'आज शांतपणे वाचलेली पाने उद्या नवे विचार सुचवतात.',
+    ),
+    t(
+      'Take your time. The best parts of a book are worth keeping.',
+      'धीरे पढ़ें। किताब के अच्छे हिस्सों को सहेजें।',
+      'निवांत वाचा. पुस्तकातले आवडते भाग जपून ठेवा.',
+    ),
+    t(
+      'One good sentence can stay with you for a lifetime.',
+      'एक अच्छा वाक्य जीवन भर याद रह सकता है।',
+      'एक चांगले वाक्य आयुष्यभर लक्षात राहू शकते.',
+    ),
+    t(
+      'Let the next page surprise you.',
+      'अगले पन्ने पर कुछ नया खोजें।',
+      'पुढच्या पानावर काहीतरी नवीन शोधा.',
+    ),
+    t(
+      'A small reading habit can open a very big world.',
+      'पढ़ने की छोटी सी आदत एक बड़ी दुनिया खोल सकती है।',
+      'वाचनाची छोटीशी सवय मोठे जग उघडू शकते.',
+    ),
+    t(
+      'Your thoughts are part of the story, too.',
+      'आपके विचार भी कहानी का हिस्सा हैं।',
+      'तुमचे विचारही गोष्टीचा भाग आहेत.',
+    ),
+    t(
+      'Carry one idea with you when you close the book.',
+      'किताब बंद करते समय एक विचार साथ रखें।',
+      'पुस्तक मिटताना एक विचार सोबत ठेवा.',
+    ),
+  ];
+
   const [quoteIndex, setQuoteIndex] = useState(() => Math.floor(Math.random() * quotes.length));
   const motion = useSafeMotion();
 
@@ -112,7 +154,9 @@ export function Welcome({ continueReading }: { continueReading: (signup: boolean
           ]}
         >
           <UserRound size={17} color={c.forest} />
-          <Text style={[ui.label, { fontSize: 15 }]}>Sign in</Text>
+          <Text style={[ui.label, { fontSize: 15 }]}>
+            {t('Sign in', 'लॉग इन करें', 'लॉग इन करा')}
+          </Text>
         </TactilePress>
       </Brand>
       <View
@@ -145,8 +189,11 @@ export function Welcome({ continueReading }: { continueReading: (signup: boolean
               { fontSize: size, lineHeight: size * 1.2, letterSpacing: -1.6, textAlign: 'center' },
             ]}
           >
-            A little reading,{'\n'}
-            <Text style={ui.italic}>a lot of wonder.</Text>
+            {t('A little reading,', 'थोड़ा पढ़ें,', 'थोडं वाचा,')}
+            {'\n'}
+            <Text style={ui.italic}>
+              {t('a lot of wonder.', 'बहुत कुछ जानें।', 'खूप काही जाणून घ्या.')}
+            </Text>
           </Text>
           <Text
             style={[
@@ -160,22 +207,31 @@ export function Welcome({ continueReading }: { continueReading: (signup: boolean
               },
             ]}
           >
-            Explore tricky passages, capture your thoughts, and remember more of what you read.
+            {t(
+              'Explore tricky passages, capture your thoughts, and remember more of what you read.',
+              'अपने विचार लिखें, पढ़ा हुआ याद रखें और कठिन अंश समझें।',
+              'तुमचे विचार लिहा, वाचलेले आठवा आणि कठीण उतारे समजून घ्या.',
+            )}
           </Text>
         </SectionRise>
         <SectionRise delay={100}>
           <TactilePress style={ui.button} onPress={() => continueReading(true)}>
-            <Text style={[ui.label, { color: c.paper }]}>Start reading</Text>
+            <Text style={[ui.label, { color: c.paper }]}>
+              {t('Start reading', 'पढ़ना शुरू करें', 'वाचन सुरू करा')}
+            </Text>
             <ArrowRight color={c.paper} size={20} />
           </TactilePress>
         </SectionRise>
+      </View>
+      <View style={{ alignItems: 'center' }}>
+        <AppLanguageButton />
       </View>
       <SectionRise delay={130}>
         <View
           style={[ui.panel, ui.row, { backgroundColor: '#EBEFDF', padding: compact ? 13 : 18 }]}
         >
           <View style={{ flex: 1, gap: 6 }}>
-            <Text style={ui.eyebrow}>A thought for today</Text>
+            <Text style={ui.eyebrow}>{t('A thought for today', 'आज का विचार', 'आजचा विचार')}</Text>
             <QuoteReveal quoteKey={quoteIndex}>
               <Text
                 accessibilityLiveRegion="polite"
@@ -186,7 +242,7 @@ export function Welcome({ continueReading }: { continueReading: (signup: boolean
             </QuoteReveal>
           </View>
           <TactilePress
-            accessibilityLabel="Get another reading quote"
+            accessibilityLabel={t('Get another reading quote', 'दूसरा विचार देखें', 'दुसरा विचार पाहा')}
             style={{
               width: 48,
               height: 48,

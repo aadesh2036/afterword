@@ -1,6 +1,8 @@
+import { useAppLanguage } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import {
   Modal,
+  ScrollView,
   Pressable,
   StyleSheet,
   Text,
@@ -31,12 +33,6 @@ import type { SpeechPace } from '../hooks/useSpeech';
 import { theme } from '../constants/theme';
 import { palette as c, ui } from './JournalUI';
 import { SPRING_SNAP, TactilePress } from './Motion';
-
-const PACE_OPTIONS: { value: SpeechPace; label: string; hint: string }[] = [
-  { value: 1, label: '1×', hint: 'Steady' },
-  { value: 1.1, label: '1.1×', hint: 'Natural' },
-  { value: 1.25, label: '1.25×', hint: 'Brisk' },
-];
 
 const STOPS = [0, 0.25, 0.5, 0.75, 1];
 
@@ -75,6 +71,13 @@ export function AudioMixer({
   micLevel?: SharedValue<number>;
   playing?: boolean;
 }) {
+  const { t } = useAppLanguage();
+  const PACE_OPTIONS: { value: SpeechPace; label: string; hint: string }[] = [
+    { value: 1, label: '1×', hint: t('Steady', 'स्थिर', 'स्थिर') },
+    { value: 1.1, label: '1.1×', hint: t('Natural', 'सहज', 'सहज') },
+    { value: 1.25, label: '1.25×', hint: t('Brisk', 'तेज़', 'जलद') },
+  ];
+
   const [trackWidth, setTrackWidth] = useState(0);
   const [sliderActive, setSliderActive] = useState(false);
   const trackWidthRef = useRef(0);
@@ -111,7 +114,8 @@ export function AudioMixer({
 
   if (!visible) return null;
 
-  const VolumeIcon = muted || displayVolume === 0 ? VolumeX : displayVolume < 0.5 ? Volume1 : Volume2;
+  const VolumeIcon =
+    muted || displayVolume === 0 ? VolumeX : displayVolume < 0.5 ? Volume1 : Volume2;
   const percent = Math.round(displayVolume * 100);
   const activePaceIdx = Math.max(
     0,
@@ -124,7 +128,11 @@ export function AudioMixer({
         entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
         style={styles.backdrop}
       >
-        <Pressable accessibilityLabel="Close audio mixer" style={{ flex: 1 }} onPress={onClose} />
+        <Pressable
+          accessibilityLabel={t('Close audio mixer', 'आवाज़ की सेटिंग बंद करें', 'आवाजाची सेटिंग बंद करा')}
+          style={{ flex: 1 }}
+          onPress={onClose}
+        />
         <Animated.View
           entering={SlideInDown.duration(260)
             .springify()
@@ -133,242 +141,262 @@ export function AudioMixer({
             .reduceMotion(ReduceMotion.System)}
           style={styles.sheet}
         >
-          <View style={styles.handle} />
-          <View style={ui.row}>
-            <View style={{ flex: 1 }}>
-              <Text accessibilityRole="header" style={styles.title}>
-                Voice & sound
-              </Text>
-              <Text style={ui.small}>Tune volume, pace, and live captions.</Text>
+          <ScrollView contentContainerStyle={{ gap: 12 }}>
+            <View style={styles.handle} />
+            <View style={ui.row}>
+              <View style={{ flex: 1 }}>
+                <Text accessibilityRole="header" style={styles.title}>
+                  {t('Voice & sound', 'आवाज़ और ध्वनि', 'आवाज आणि ध्वनी')}
+                </Text>
+                <Text style={ui.small}>
+                  {t(
+                    'Tune volume, pace, and live captions.',
+                    'आवाज़, गति और लाइव कैप्शन तय करें।',
+                    'आवाज, वेग आणि लाइव्ह कॅप्शन निवडा.',
+                  )}
+                </Text>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={t('Close mixer', 'बंद करें', 'बंद करा')}
+                onPress={onClose}
+                style={styles.closeBtn}
+              >
+                <X color={c.ink} size={21} />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Close mixer"
-              onPress={onClose}
-              style={styles.closeBtn}
-            >
-              <X color={c.ink} size={21} />
-            </TouchableOpacity>
-          </View>
 
-          {/* Companion Speaker Volume */}
-          {voiceSupported && (
-            <View style={styles.card}>
-              <View style={[ui.row, { justifyContent: 'space-between' }]}>
-                <View style={[ui.row, { gap: 10 }]}>
-                  <TactilePress
-                    accessibilityLabel={muted ? 'Unmute companion voice' : 'Mute companion voice'}
-                    onPress={() => {
-                      if (muted && volume === 0) setVolume(0.75);
-                      setMuted(!muted);
-                    }}
-                    style={[
-                      styles.muteBtn,
-                      muted && { backgroundColor: '#F3DFDA' },
-                    ]}
-                  >
-                    <VolumeIcon
-                      color={muted ? '#903E32' : c.forest}
-                      size={21}
-                    />
-                  </TactilePress>
-                  <View>
-                    <Text style={ui.label}>Companion volume</Text>
-                    <Text style={[ui.small, { fontSize: 12 }]}>
-                      {muted
-                        ? 'Muted — replies stay written'
-                        : playing
-                          ? 'Adjusting live playback'
-                          : 'Spoken reply level'}
+            {/* Companion Speaker Volume */}
+            {voiceSupported && (
+              <View style={styles.card}>
+                <View style={[ui.row, { justifyContent: 'space-between' }]}>
+                  <View style={[ui.row, { gap: 10, flex: 1 }]}>
+                    <TactilePress
+                      accessibilityLabel={
+                        muted
+                          ? t('Unmute companion voice', 'आवाज़ चालू करें', 'आवाज सुरू करा')
+                          : t('Mute companion voice', 'आवाज़ बंद करें', 'आवाज बंद करा')
+                      }
+                      onPress={() => {
+                        if (muted && volume === 0) setVolume(0.75);
+                        setMuted(!muted);
+                      }}
+                      style={[styles.muteBtn, muted && { backgroundColor: '#F3DFDA' }]}
+                    >
+                      <VolumeIcon color={muted ? '#903E32' : c.forest} size={21} />
+                    </TactilePress>
+                    <View style={{ flex: 1 }}>
+                      <Text style={ui.label}>
+                        {t('Companion volume', 'आवाज़ का स्तर', 'आवाजाची पातळी')}
+                      </Text>
+                      <Text style={[ui.small, { fontSize: 12 }]}>
+                        {muted
+                          ? t('Muted — replies stay written', 'सिर्फ़ लिखित जवाब', 'फक्त लेखी उत्तरे')
+                          : playing
+                            ? t('Adjusting live playback', 'आवाज़ बदलें', 'आवाज बदला')
+                            : t('Spoken reply level', 'बोले गए जवाब की आवाज़', 'उत्तराचा आवाज')}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={[styles.percentBadge, muted && { backgroundColor: '#F3DFDA' }]}>
+                    <Text style={[styles.percentText, muted && { color: '#903E32' }]}>
+                      {muted ? t('Mute', 'बंद', 'बंद') : `${percent}%`}
                     </Text>
                   </View>
                 </View>
-                <View style={[styles.percentBadge, muted && { backgroundColor: '#F3DFDA' }]}>
-                  <Text style={[styles.percentText, muted && { color: '#903E32' }]}>
-                    {muted ? 'Mute' : `${percent}%`}
-                  </Text>
-                </View>
-              </View>
 
-              {/* Draggable Slider */}
-              <View
-                style={styles.sliderTouch}
-                onLayout={onTrackLayout}
-                accessibilityRole="adjustable"
-                accessibilityLabel="Companion voice volume"
-                accessibilityValue={{ min: 0, max: 100, now: percent }}
-                onStartShouldSetResponder={() => true}
-                onMoveShouldSetResponder={() => true}
-                onResponderGrant={(event) => {
-                  setSliderActive(true);
-                  applyFromX(event.nativeEvent.locationX);
-                }}
-                onResponderMove={(event) => {
-                  applyFromX(event.nativeEvent.locationX);
-                }}
-                onResponderRelease={() => setSliderActive(false)}
-                onResponderTerminate={() => setSliderActive(false)}
-              >
-                <View pointerEvents="none" style={styles.track}>
-                  <View
-                    style={[
-                      styles.trackFill,
-                      {
-                        width: `${percent}%`,
-                        backgroundColor: muted ? '#B99891' : c.forest,
-                      },
-                    ]}
-                  />
-                  {STOPS.map((stop) => (
+                {/* Draggable Slider */}
+                <View
+                  style={styles.sliderTouch}
+                  onLayout={onTrackLayout}
+                  accessibilityRole="adjustable"
+                  accessibilityLabel={t('Companion voice volume', 'आवाज़ का स्तर', 'आवाजाची पातळी')}
+                  accessibilityValue={{ min: 0, max: 100, now: percent }}
+                  onStartShouldSetResponder={() => true}
+                  onMoveShouldSetResponder={() => true}
+                  onResponderGrant={(event) => {
+                    setSliderActive(true);
+                    applyFromX(event.nativeEvent.locationX);
+                  }}
+                  onResponderMove={(event) => {
+                    applyFromX(event.nativeEvent.locationX);
+                  }}
+                  onResponderRelease={() => setSliderActive(false)}
+                  onResponderTerminate={() => setSliderActive(false)}
+                >
+                  <View pointerEvents="none" style={styles.track}>
                     <View
-                      key={stop}
                       style={[
-                        styles.stopDot,
+                        styles.trackFill,
                         {
-                          left: `${stop * 100}%`,
-                          backgroundColor:
-                            stop * 100 <= percent ? '#FFFFFF88' : '#C9C6B8',
+                          width: `${percent}%`,
+                          backgroundColor: muted ? '#B99891' : c.forest,
                         },
                       ]}
                     />
-                  ))}
+                    {STOPS.map((stop) => (
+                      <View
+                        key={stop}
+                        style={[
+                          styles.stopDot,
+                          {
+                            left: `${stop * 100}%`,
+                            backgroundColor: stop * 100 <= percent ? '#FFFFFF88' : '#C9C6B8',
+                          },
+                        ]}
+                      />
+                    ))}
+                  </View>
+                  {trackWidth > 0 && (
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        styles.thumb,
+                        {
+                          left: Math.max(
+                            0,
+                            Math.min(trackWidth - 26, (percent / 100) * trackWidth - 13),
+                          ),
+                          backgroundColor: muted ? '#903E32' : c.forest,
+                        },
+                        thumbAnimated,
+                      ]}
+                    />
+                  )}
                 </View>
-                {trackWidth > 0 && (
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[
-                      styles.thumb,
-                      {
-                        left: Math.max(0, Math.min(trackWidth - 26, (percent / 100) * trackWidth - 13)),
-                        backgroundColor: muted ? '#903E32' : c.forest,
-                      },
-                      thumbAnimated,
-                    ]}
-                  />
+
+                {/* Quick preset buttons */}
+                <View style={[ui.row, { gap: 6 }]}>
+                  {[
+                    { label: t('Quiet', 'धीमी', 'कमी'), v: 0.3 },
+                    { label: t('Normal', 'सामान्य', 'सामान्य'), v: 0.7 },
+                    { label: t('Full', 'पूरी', 'पूर्ण'), v: 1 },
+                  ].map((preset) => {
+                    const active = !muted && Math.abs(volume - preset.v) < 0.08;
+                    return (
+                      <TactilePress
+                        key={preset.label}
+                        onPress={() => {
+                          setVolume(preset.v);
+                          setMuted(false);
+                        }}
+                        style={[styles.presetPill, active && styles.presetPillActive]}
+                      >
+                        <Text style={[styles.presetText, active && { color: c.paper }]}>
+                          {preset.label}
+                        </Text>
+                      </TactilePress>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            {/* Speech Pace Selector */}
+            {voiceSupported && (
+              <View style={styles.card}>
+                <View style={[ui.row, { gap: 8 }]}>
+                  <Gauge color={c.forest} size={19} />
+                  <Text style={ui.label}>{t('Speaking pace', 'बोलने की गति', 'बोलण्याचा वेग')}</Text>
+                </View>
+                <View style={styles.segmentTrack}>
+                  {PACE_OPTIONS.map((option, idx) => {
+                    const active = idx === activePaceIdx;
+                    return (
+                      <TactilePress
+                        key={option.value}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: active }}
+                        onPress={() => setPace(option.value)}
+                        style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                      >
+                        <Text style={[styles.segmentValue, active && { color: c.paper }]}>
+                          {option.label}
+                        </Text>
+                        <Text style={[styles.segmentHint, active && { color: c.mist }]}>
+                          {option.hint}
+                        </Text>
+                      </TactilePress>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            {/* Live Microphone Monitor */}
+            <View style={styles.card}>
+              <View style={[ui.row, { justifyContent: 'space-between' }]}>
+                <View style={[ui.row, { gap: 8 }]}>
+                  <Mic color={liveListening ? c.forest : c.secondary} size={19} />
+                  <Text style={ui.label}>{t('Microphone check', 'माइक जाँचें', 'माइक तपासा')}</Text>
+                </View>
+                <Text
+                  style={[
+                    ui.small,
+                    { fontSize: 12, color: liveListening ? c.forest : c.secondary },
+                  ]}
+                >
+                  {liveListening
+                    ? t('Live input active', 'माइक चालू', 'माइक सुरू')
+                    : t('Active during Live', 'लाइव में चालू', 'लाइव्हमध्ये सुरू')}
+                </Text>
+              </View>
+              <View style={styles.meterTrack}>
+                {liveListening && micLevel ? (
+                  <Animated.View style={[styles.meterFill, micMeterStyle]} />
+                ) : (
+                  <View style={[styles.meterFill, { width: '6%', backgroundColor: '#C5CEBD' }]} />
                 )}
               </View>
-
-              {/* Quick preset buttons */}
-              <View style={[ui.row, { gap: 6 }]}>
-                {[
-                  { label: 'Quiet', v: 0.3 },
-                  { label: 'Normal', v: 0.7 },
-                  { label: 'Full', v: 1 },
-                ].map((preset) => {
-                  const active = !muted && Math.abs(volume - preset.v) < 0.08;
-                  return (
-                    <TactilePress
-                      key={preset.label}
-                      onPress={() => {
-                        setVolume(preset.v);
-                        setMuted(false);
-                      }}
-                      style={[styles.presetPill, active && styles.presetPillActive]}
-                    >
-                      <Text
-                        style={[
-                          styles.presetText,
-                          active && { color: c.paper },
-                        ]}
-                      >
-                        {preset.label}
-                      </Text>
-                    </TactilePress>
-                  );
-                })}
-              </View>
             </View>
-          )}
 
-          {/* Speech Pace Selector */}
-          {voiceSupported && (
-            <View style={styles.card}>
-              <View style={[ui.row, { gap: 8 }]}>
-                <Gauge color={c.forest} size={19} />
-                <Text style={ui.label}>Speaking pace</Text>
-              </View>
-              <View style={styles.segmentTrack}>
-                {PACE_OPTIONS.map((option, idx) => {
-                  const active = idx === activePaceIdx;
-                  return (
-                    <TactilePress
-                      key={option.value}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: active }}
-                      onPress={() => setPace(option.value)}
-                      style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                    >
-                      <Text style={[styles.segmentValue, active && { color: c.paper }]}>
-                        {option.label}
-                      </Text>
-                      <Text style={[styles.segmentHint, active && { color: c.mist }]}>
-                        {option.hint}
-                      </Text>
-                    </TactilePress>
-                  );
-                })}
-              </View>
-            </View>
-          )}
-
-          {/* Live Microphone Monitor */}
-          <View style={styles.card}>
-            <View style={[ui.row, { justifyContent: 'space-between' }]}>
-              <View style={[ui.row, { gap: 8 }]}>
-                <Mic color={liveListening ? c.forest : c.secondary} size={19} />
-                <Text style={ui.label}>Microphone check</Text>
-              </View>
-              <Text style={[ui.small, { fontSize: 12, color: liveListening ? c.forest : c.secondary }]}>
-                {liveListening ? 'Live input active' : 'Active during Live'}
-              </Text>
-            </View>
-            <View style={styles.meterTrack}>
-              {liveListening && micLevel ? (
-                <Animated.View style={[styles.meterFill, micMeterStyle]} />
-              ) : (
-                <View style={[styles.meterFill, { width: '6%', backgroundColor: '#C5CEBD' }]} />
-              )}
-            </View>
-          </View>
-
-          {/* Toggle chips: Captions & Auto-speak */}
-          <View style={[ui.row, { gap: 8 }]}>
-            <TactilePress
-              accessibilityRole="switch"
-              accessibilityState={{ checked: showCaptions }}
-              onPress={() => setShowCaptions(!showCaptions)}
-              style={[styles.toggleCard, showCaptions && styles.toggleCardActive]}
-            >
-              {showCaptions ? (
-                <Captions color={c.forest} size={20} />
-              ) : (
-                <CaptionsOff color={c.secondary} size={20} />
-              )}
-              <Text style={[ui.label, { fontSize: 14 }]}>Live captions</Text>
-              <Text style={[ui.small, { fontSize: 12 }]}>
-                {showCaptions ? 'Shown' : 'Hidden'}
-              </Text>
-            </TactilePress>
-
-            {voiceSupported && (
+            {/* Captions and auto-speak */}
+            <View style={[ui.row, { gap: 8 }]}>
               <TactilePress
                 accessibilityRole="switch"
-                accessibilityState={{ checked: autoSpeak }}
-                onPress={() => setAutoSpeak(!autoSpeak)}
-                style={[styles.toggleCard, autoSpeak && styles.toggleCardActive]}
+                accessibilityState={{ checked: showCaptions }}
+                onPress={() => setShowCaptions(!showCaptions)}
+                style={[styles.toggleCard, showCaptions && styles.toggleCardActive]}
               >
-                {autoSpeak ? (
-                  <Volume2 color={c.forest} size={20} />
+                {showCaptions ? (
+                  <Captions color={c.forest} size={20} />
                 ) : (
-                  <VolumeX color={c.secondary} size={20} />
+                  <CaptionsOff color={c.secondary} size={20} />
                 )}
-                <Text style={[ui.label, { fontSize: 14 }]}>Auto-speak</Text>
+                <Text style={[ui.label, { fontSize: 14 }]}>
+                  {t('Live captions', 'लाइव कैप्शन', 'लाइव्ह कॅप्शन')}
+                </Text>
                 <Text style={[ui.small, { fontSize: 12 }]}>
-                  {autoSpeak ? 'Replies aloud' : 'Text only'}
+                  {showCaptions
+                    ? t('Shown', 'दिख रहे हैं', 'दिसत आहेत')
+                    : t('Hidden', 'छिपे हैं', 'लपवले आहेत')}
                 </Text>
               </TactilePress>
-            )}
-          </View>
+
+              {voiceSupported && (
+                <TactilePress
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: autoSpeak }}
+                  onPress={() => setAutoSpeak(!autoSpeak)}
+                  style={[styles.toggleCard, autoSpeak && styles.toggleCardActive]}
+                >
+                  {autoSpeak ? (
+                    <Volume2 color={c.forest} size={20} />
+                  ) : (
+                    <VolumeX color={c.secondary} size={20} />
+                  )}
+                  <Text style={[ui.label, { fontSize: 14 }]}>
+                    {t('Auto-speak', 'जवाब सुनाएँ', 'उत्तर ऐकवा')}
+                  </Text>
+                  <Text style={[ui.small, { fontSize: 12 }]}>
+                    {autoSpeak
+                      ? t('Replies aloud', 'आवाज़ में', 'आवाजात')
+                      : t('Text only', 'सिर्फ़ टेक्स्ट', 'फक्त मजकूर')}
+                  </Text>
+                </TactilePress>
+              )}
+            </View>
+          </ScrollView>
         </Animated.View>
       </Animated.View>
     </Modal>
@@ -382,6 +410,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
+    maxHeight: '94%',
     backgroundColor: c.background,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,

@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
   ArrowLeft,
@@ -10,21 +11,33 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
-import {
-  request,
-  type Book,
-  type BookSuggestion,
-  type SuggestionsResponse,
-} from '../lib/api';
+import { request, type Book, type BookSuggestion, type SuggestionsResponse } from '../lib/api';
 import type { Language } from '../lib/languages';
 import { BookCover } from './BookCover';
 import { LanguageSelect } from './LanguageSelect';
 
 const CATEGORIES = [
-  'Fiction', 'Non-fiction', 'Philosophy', 'Psychology', 'History', 'Science',
-  'Biography', 'Self-growth', 'Classics', 'Poetry', 'Sci-Fi & Fantasy', 'Indian Literature',
+  'Fiction',
+  'Non-fiction',
+  'Philosophy',
+  'Psychology',
+  'History',
+  'Science',
+  'Biography',
+  'Self-growth',
+  'Classics',
+  'Poetry',
+  'Sci-Fi & Fantasy',
+  'Indian Literature',
 ];
-const MOODS = ['Reflective', 'Light & easy', 'Mind-bending', 'Deep dive', 'Inspiring', 'Story-driven'];
+const MOODS = [
+  'Reflective',
+  'Light & easy',
+  'Mind-bending',
+  'Deep dive',
+  'Inspiring',
+  'Story-driven',
+];
 const LENGTHS = [
   { id: 'any', label: 'Any' },
   { id: 'short', label: 'Short' },
@@ -33,7 +46,10 @@ const LENGTHS = [
 ] as const;
 
 function norm(s: string) {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return s
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim();
 }
 
 export function DiscoverModal({
@@ -53,6 +69,31 @@ export function DiscoverModal({
   onClose: () => void;
   onAddBook: (s: BookSuggestion) => Promise<void>;
 }) {
+  const { t } = useAppLanguage();
+  const labels: Record<string, string> = {
+    Fiction: t('Fiction', 'कथा', 'कथा'),
+    'Non-fiction': t('Non-fiction', 'कथेतर', 'कथेतर'),
+    Philosophy: t('Philosophy', 'दर्शन', 'तत्त्वज्ञान'),
+    Psychology: t('Psychology', 'मनोविज्ञान', 'मानसशास्त्र'),
+    History: t('History', 'इतिहास', 'इतिहास'),
+    Science: t('Science', 'विज्ञान', 'विज्ञान'),
+    Biography: t('Biography', 'जीवनी', 'चरित्र'),
+    'Self-growth': t('Self-growth', 'आत्मविकास', 'स्वविकास'),
+    Classics: t('Classics', 'कालजयी', 'अभिजात'),
+    Poetry: t('Poetry', 'कविता', 'कविता'),
+    'Sci-Fi & Fantasy': t('Sci-Fi & Fantasy', 'विज्ञान कथा और कल्पना', 'विज्ञानकथा आणि कल्पनारम्य'),
+    'Indian Literature': t('Indian Literature', 'भारतीय साहित्य', 'भारतीय साहित्य'),
+    Reflective: t('Reflective', 'विचारशील', 'चिंतनशील'),
+    'Light & easy': t('Light & easy', 'हल्की-फुल्की', 'हलकीफुलकी'),
+    'Mind-bending': t('Mind-bending', 'चौंकाने वाली', 'विचार बदलणारी'),
+    'Deep dive': t('Deep dive', 'गहन', 'सखोल'),
+    Inspiring: t('Inspiring', 'प्रेरक', 'प्रेरणादायी'),
+    'Story-driven': t('Story-driven', 'कहानी प्रधान', 'कथाप्रधान'),
+    Any: t('Any', 'कोई भी', 'कोणतीही'),
+    Short: t('Short', 'छोटी', 'लहान'),
+    Medium: t('Medium', 'मध्यम', 'मध्यम'),
+    Long: t('Long', 'लंबी', 'मोठी'),
+  };
   const [scope, setScope] = useState<'all' | 'book'>('all');
   const [categories, setCategories] = useState<string[]>([]);
   const [mood, setMood] = useState<string>();
@@ -78,7 +119,9 @@ export function DiscoverModal({
     setLoading(true);
     setError('');
     try {
-      const excludeTitles = refresh ? [...new Set([...seen, ...(result?.suggestions.map((s) => s.title) ?? [])])] : [];
+      const excludeTitles = refresh
+        ? [...new Set([...seen, ...(result?.suggestions.map((s) => s.title) ?? [])])]
+        : [];
       const data = await request<SuggestionsResponse>('/reading/suggestions', token, {
         language: lang,
         scope: currentBook ? scope : 'all',
@@ -91,10 +134,16 @@ export function DiscoverModal({
         count: 4,
       });
       setResult(data);
-      setSeen((prev) => [...new Set([...prev, ...data.suggestions.map((s) => s.title)])].slice(-40));
+      setSeen((prev) =>
+        [...new Set([...prev, ...data.suggestions.map((s) => s.title)])].slice(-40),
+      );
       setFiltersOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not fetch suggestions.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not fetch suggestions.', 'सुझाव नहीं मिले।', 'शिफारसी मिळाल्या नाहीत.'),
+      );
     } finally {
       setLoading(false);
     }
@@ -107,15 +156,19 @@ export function DiscoverModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('Close', 'बंद करें', 'बंद करा')}
             className="h-11 w-11 rounded-2xl bg-mist flex items-center justify-center text-ink"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="flex-1">
-            <h2 className="text-xl font-bold text-ink">Discover books</h2>
+            <h2 className="text-xl font-bold text-ink">
+              {t('Discover books', 'किताबें खोजें', 'पुस्तके शोधा')}
+            </h2>
             <p className="text-xs text-muted">
-              {books.length} {books.length === 1 ? 'book' : 'books'} · {entryCount} reflections
+              {books.length}{' '}
+              {books.length === 1 ? t('book', 'किताब', 'पुस्तक') : t('books', 'किताबें', 'पुस्तके')} ·{' '}
+              {entryCount} {t('reflections', 'विचार', 'विचार')}
             </p>
           </div>
           {result && (
@@ -126,7 +179,7 @@ export function DiscoverModal({
                 filtersOpen ? 'bg-forest text-ivory' : 'bg-mist text-forest'
               }`}
             >
-              <SlidersHorizontal className="h-4 w-4" /> Filters
+              <SlidersHorizontal className="h-4 w-4" /> {t('Filters', 'फ़िल्टर', 'फिल्टर')}
             </button>
           )}
         </div>
@@ -136,7 +189,9 @@ export function DiscoverModal({
             <div className="rounded-[24px] bg-ivory p-5 space-y-4">
               {currentBook && (
                 <div className="space-y-2">
-                  <span className="text-sm font-bold text-ink">Use context from</span>
+                  <span className="text-sm font-bold text-ink">
+                    {t('Use context from', 'सुझाव का आधार', 'शिफारसींचा आधार')}
+                  </span>
                   <div className="grid grid-cols-2 rounded-2xl bg-cream p-1 gap-1">
                     {(['all', 'book'] as const).map((s) => (
                       <button
@@ -147,7 +202,9 @@ export function DiscoverModal({
                           scope === s ? 'bg-forest text-ivory' : 'text-ink'
                         }`}
                       >
-                        {s === 'all' ? 'All journals' : 'Current book'}
+                        {s === 'all'
+                          ? t('All journals', 'सभी डायरियाँ', 'सर्व डायऱ्या')
+                          : t('Current book', 'अभी की किताब', 'सध्याचे पुस्तक')}
                       </button>
                     ))}
                   </div>
@@ -156,8 +213,8 @@ export function DiscoverModal({
 
               <div className="space-y-2">
                 <div className="flex justify-between text-sm">
-                  <span className="font-bold text-ink">Categories</span>
-                  <span className="text-xs text-muted">{categories.length} / 6 picked</span>
+                  <span className="font-bold text-ink">{t('Categories', 'श्रेणियाँ', 'प्रकार')}</span>
+                  <span className="text-xs text-muted">{categories.length} / 6</span>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {CATEGORIES.map((cat) => {
@@ -172,7 +229,7 @@ export function DiscoverModal({
                         }`}
                       >
                         {active && <Check className="h-3.5 w-3.5" />}
-                        {cat}
+                        {labels[cat]}
                       </button>
                     );
                   })}
@@ -180,7 +237,7 @@ export function DiscoverModal({
               </div>
 
               <div className="space-y-2">
-                <span className="text-sm font-bold text-ink">Mood</span>
+                <span className="text-sm font-bold text-ink">{t('Mood', 'मिज़ाज', 'मनःस्थिती')}</span>
                 <div className="flex flex-wrap gap-2">
                   {MOODS.map((m) => {
                     const active = mood === m;
@@ -193,7 +250,7 @@ export function DiscoverModal({
                           active ? 'bg-clay text-ivory' : 'bg-cream text-ink hover:bg-sage/40'
                         }`}
                       >
-                        {m}
+                        {labels[m]}
                       </button>
                     );
                   })}
@@ -202,7 +259,9 @@ export function DiscoverModal({
 
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <span className="text-sm font-bold text-ink">Length</span>
+                  <span className="text-sm font-bold text-ink">
+                    {t('Length', 'किताब की लंबाई', 'पुस्तकाची लांबी')}
+                  </span>
                   <div className="grid grid-cols-4 rounded-2xl bg-cream p-1 gap-1">
                     {LENGTHS.map((l) => (
                       <button
@@ -213,25 +272,37 @@ export function DiscoverModal({
                           length === l.id ? 'bg-forest text-ivory' : 'text-ink'
                         }`}
                       >
-                        {l.label}
+                        {labels[l.label]}
                       </button>
                     ))}
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <span className="text-sm font-bold text-ink">Language</span>
+                  <span className="text-sm font-bold text-ink">
+                    {t('Language', 'भाषा', 'भाषा')}
+                  </span>
                   <LanguageSelect value={lang} onChange={setLang} />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-sm font-bold text-ink">What are you in the mood for?</span>
+                <span className="text-sm font-bold text-ink">
+                  {t(
+                    'What are you in the mood for?',
+                    'आप क्या पढ़ना चाहेंगे?',
+                    'तुम्हाला काय वाचायला आवडेल?',
+                  )}
+                </span>
                 <textarea
                   rows={2}
                   maxLength={400}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="e.g. Calm focus, slow living, or Indian history…"
+                  placeholder={t(
+                    'e.g. Calm focus, slow living, or Indian history…',
+                    'जैसे भारतीय इतिहास या सादा जीवन…',
+                    'उदा. भारतीय इतिहास किंवा साधी जीवनशैली…',
+                  )}
                   className="w-full rounded-2xl bg-paper p-3.5 text-ink outline-none focus:ring-2 focus:ring-sage"
                 />
               </div>
@@ -243,7 +314,9 @@ export function DiscoverModal({
                 className="w-full h-14 rounded-2xl bg-forest text-ivory font-bold text-base flex items-center justify-center gap-2 hover:bg-forest-soft disabled:opacity-50"
               >
                 <Sparkles className="h-5 w-5" />
-                {loading ? 'Finding books…' : 'Suggest books'}
+                {loading
+                  ? t('Finding books…', 'किताबें खोज रहे हैं…', 'पुस्तके शोधत आहोत…')
+                  : t('Suggest books', 'किताबें सुझाएँ', 'पुस्तके सुचवा')}
               </button>
             </div>
           )}
@@ -258,11 +331,27 @@ export function DiscoverModal({
             <div className="rounded-[24px] bg-mist p-8 text-center space-y-2">
               <div className="flex justify-center gap-1.5">
                 {[0, 150, 300].map((d) => (
-                  <span key={d} style={{ animationDelay: `${d}ms` }} className="typing-dot h-2.5 w-2.5 rounded-full bg-forest" />
+                  <span
+                    key={d}
+                    style={{ animationDelay: `${d}ms` }}
+                    className="typing-dot h-2.5 w-2.5 rounded-full bg-forest"
+                  />
                 ))}
               </div>
-              <p className="font-bold text-ink">Finding books for you…</p>
-              <p className="text-sm text-muted">Checking Open Library for verified titles, years, and page counts.</p>
+              <p className="font-bold text-ink">
+                {t(
+                  'Finding books for you…',
+                  'आपके लिए किताबें खोज रहे हैं…',
+                  'तुमच्यासाठी पुस्तके शोधत आहोत…',
+                )}
+              </p>
+              <p className="text-sm text-muted">
+                {t(
+                  'Checking Open Library for verified titles, years, and page counts.',
+                  'Open Library पर नाम, साल और पन्नों की संख्या जाँच रहे हैं।',
+                  'Open Library वर नाव, वर्ष आणि पृष्ठसंख्या तपासत आहोत.',
+                )}
+              </p>
             </div>
           )}
 
@@ -270,15 +359,21 @@ export function DiscoverModal({
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-mist px-3 py-1.5 text-xs font-bold text-forest">
-                  {result.webSearchUsed ? <Globe className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-                  {result.webSearchUsed ? 'AI picks with web search' : 'AI picks'}
+                  {result.webSearchUsed ? (
+                    <Globe className="h-3.5 w-3.5" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  {result.webSearchUsed
+                    ? t('AI picks with web search', 'वेब खोज के साथ AI सुझाव', 'वेब शोधासह AI शिफारसी')
+                    : t('AI picks', 'AI सुझाव', 'AI शिफारसी')}
                 </span>
                 <button
                   type="button"
                   onClick={() => void runSearch(true)}
                   className="inline-flex items-center gap-1.5 rounded-full bg-ivory px-3.5 py-1.5 text-xs font-bold text-forest hover:bg-mist"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" /> More picks
+                  <RefreshCw className="h-3.5 w-3.5" /> {t('More picks', 'और सुझाव', 'आणखी शिफारसी')}
                 </button>
               </div>
 
@@ -286,18 +381,34 @@ export function DiscoverModal({
                 {result.suggestions.map((item, idx) => {
                   const added = existing.has(norm(item.title));
                   return (
-                    <div key={`${item.title}-${idx}`} className="animate-rise rounded-[22px] bg-ivory p-5 flex flex-col gap-3">
+                    <div
+                      key={`${item.title}-${idx}`}
+                      className="animate-rise rounded-[22px] bg-ivory p-5 flex flex-col gap-3"
+                    >
                       <div className="flex gap-4">
-                        <BookCover title={item.title} author={item.author} cover={item.cover} width={82} />
+                        <BookCover
+                          title={item.title}
+                          author={item.author}
+                          cover={item.cover}
+                          width={82}
+                        />
                         <div className="flex-1 min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-md bg-cream px-2 py-0.5 text-[11px] font-bold text-ink">{item.category}</span>
-                            {item.year && <span className="text-[11px] text-muted">{item.year}</span>}
-                            {item.pages && <span className="text-[11px] text-muted">{item.pages}p</span>}
+                            <span className="rounded-md bg-cream px-2 py-0.5 text-[11px] font-bold text-ink">
+                              {item.category}
+                            </span>
+                            {item.year && (
+                              <span className="text-[11px] text-muted">{item.year}</span>
+                            )}
+                            {item.pages && (
+                              <span className="text-[11px] text-muted">{item.pages}p</span>
+                            )}
                           </div>
                           <h3 className="font-bold text-lg leading-snug text-ink">{item.title}</h3>
                           <p className="text-xs text-muted">{item.author}</p>
-                          <p className="text-sm text-ink leading-relaxed pt-1">{item.description}</p>
+                          <p className="text-sm text-ink leading-relaxed pt-1">
+                            {item.description}
+                          </p>
                         </div>
                       </div>
 
@@ -319,11 +430,17 @@ export function DiscoverModal({
                             }
                           }}
                           className={`flex-1 h-11 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 ${
-                            added ? 'bg-mist text-forest' : 'bg-forest text-ivory hover:bg-forest-soft'
+                            added
+                              ? 'bg-mist text-forest'
+                              : 'bg-forest text-ivory hover:bg-forest-soft'
                           }`}
                         >
                           {added ? <Check className="h-4 w-4" /> : <BookPlus className="h-4 w-4" />}
-                          {added ? 'In your library' : addingTitle === item.title ? 'Adding…' : 'Add to library'}
+                          {added
+                            ? t('In your library', 'लाइब्रेरी में है', 'ग्रंथालयात आहे')
+                            : addingTitle === item.title
+                              ? t('Adding…', 'जोड़ रहे हैं…', 'जोडत आहोत…')
+                              : t('Add to library', 'लाइब्रेरी में जोड़ें', 'ग्रंथालयात जोडा')}
                         </button>
                         {item.sourceUrl && (
                           <a

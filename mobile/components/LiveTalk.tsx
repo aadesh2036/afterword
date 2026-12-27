@@ -1,6 +1,9 @@
+import { useAppLanguage } from '../i18n';
 import { useImperativeHandle, type Ref, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, ReduceMotion, type SharedValue } from 'react-native-reanimated';
+import { guideToChat } from '../hooks/useSpeech';
+import { playbackNotice } from '../constants/playback';
 import { VoiceWave } from './VoiceWave';
 import {
   type AudioPlayer,
@@ -30,7 +33,7 @@ type Props = {
   onListeningChange?: (listening: boolean) => void;
   answer: (text: string, signal: AbortSignal) => Promise<{ assistant: string; last: boolean }>;
   speak: (text: string, signal: AbortSignal, onStart: () => void) => Promise<void>;
-  end: (draft: string, error?: string, finish?: boolean) => void;
+  end: (draft: string, error?: string) => void;
 };
 
 export function LiveTalk({
@@ -50,6 +53,16 @@ export function LiveTalk({
   speak,
   end,
 }: Props) {
+  const { t } = useAppLanguage();
+  const phaseLabel: Record<VoicePhase, string> = {
+    Connecting: t('Connecting', 'जुड़ रहे हैं', 'जोडत आहोत'),
+    Listening: t('Listening', 'सुन रहे हैं', 'ऐकत आहोत'),
+    'Hearing you': t('Hearing you', 'आवाज़ आ रही है', 'आवाज येतोय'),
+    Thinking: t('Thinking', 'सोच रहे हैं', 'विचार करत आहोत'),
+    'Preparing voice': t('Preparing voice', 'आवाज़ तैयार हो रही है', 'आवाज तयार होतोय'),
+    Speaking: t('Speaking', 'बोल रहे हैं', 'बोलत आहोत'),
+    'Reading time': t('Reading time', 'जवाब पढ़ें', 'उत्तर वाचा'),
+  };
   const [phase, setPhase] = useState<VoicePhase>('Connecting');
   const [caption, setCaption] = useState('');
   const input = useRef<((pcm: Int16Array) => void) | null>(null);
@@ -62,19 +75,19 @@ export function LiveTalk({
   const session = useRef<AbortController | null>(null);
   const playback = useRef<AbortController | null>(null);
   const draft = useRef('');
-  const autoSpeakRef = useRef(autoSpeak);
-  const mutedRef = useRef(muted);
-  useEffect(() => {
-    autoSpeakRef.current = autoSpeak;
-  }, [autoSpeak]);
-  useEffect(() => {
-    mutedRef.current = muted;
-  }, [muted]);
+  const canSpeak = useEffectEvent(() => autoSpeak && !muted && volume > 0);
+  const permissionMessage = useEffectEvent(() =>
+    t(
+      'Allow microphone access in Settings or continue by typing.',
+      'सेटिंग में माइक की अनुमति दें या टाइप करें।',
+      'सेटिंगमध्ये माइकची परवानगी द्या किंवा टाइप करा.',
+    ),
+  );
 
-  function finish(write = false) {
+  function finish() {
     session.current?.abort();
     playback.current?.abort();
-    end(draft.current, undefined, write);
+    end(draft.current);
   }
   useImperativeHandle(ref, () => finish);
   const respond = useEffectEvent(answer);
@@ -102,8 +115,7 @@ export function LiveTalk({
       }
     });
     async function conversation() {
-      if (!(await requestRecordingPermissionsAsync()).granted)
-        throw new Error('Allow microphone access in Settings or continue by typing.');
+      if (!(await requestRecordingPermissionsAsync()).granted) throw new Error(permissionMessage());
       while (!signal.aborted) {
         setPhase('Connecting');
         await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
@@ -122,12 +134,17 @@ export function LiveTalk({
         if (signal.aborted) break;
         const audio = new AbortController();
         playback.current = audio;
-        if (hasVoice(language) && autoSpeakRef.current && !mutedRef.current) {
+        if (hasVoice(language) && canSpeak()) {
           setPhase('Preparing voice');
           try {
             await say(reply, audio.signal, () => setPhase('Speaking'));
-          } catch (error) {
-            if (!audio.signal.aborted) throw error;
+          } catch {
+            if (!audio.signal.aborted && !signal.aborted) {
+              // The text turn has already been committed. Stop the mic and return to chat.
+              close('', playbackNotice(language).message);
+              if (canSpeak()) guideToChat(language);
+              return;
+            }
           }
         } else if (!last) {
           setPhase('Reading time');
@@ -183,18 +200,19 @@ export function LiveTalk({
           ) : (
             <ActivityIndicator color={statusColor} size="small" />
           )}
-          <Text style={[styles.phaseText, { color: statusColor }]}>{phase}</Text>
+          <Text style={[styles.phaseText, { color: statusColor }]}>{phaseLabel[phase]}</Text>
         </View>
 
         <View style={[ui.row, { gap: 6 }]}>
           {hasVoice(language) && (
             <TactilePress
-              accessibilityLabel={muted ? 'Unmute companion' : 'Mute companion'}
+              accessibilityLabel={
+                muted
+                  ? t('Unmute companion', 'आवाज़ चालू करें', 'आवाज सुरू करा')
+                  : t('Mute companion', 'आवाज़ बंद करें', 'आवाज बंद करा')
+              }
               onPress={onToggleMute}
-              style={[
-                styles.miniControl,
-                muted && { backgroundColor: '#F3DFDA' },
-              ]}
+              style={[styles.miniControl, muted && { backgroundColor: '#F3DFDA' }]}
             >
               {muted ? (
                 <VolumeX color="#903E32" size={18} />
@@ -202,12 +220,12 @@ export function LiveTalk({
                 <Volume2 color={c.forest} size={18} />
               )}
               <Text style={[styles.miniText, muted && { color: '#903E32' }]}>
-                {muted ? 'Muted' : `${Math.round(volume * 100)}%`}
+                {muted ? t('Muted', 'बंद', 'बंद') : `${Math.round(volume * 100)}%`}
               </Text>
             </TactilePress>
           )}
           <TactilePress
-            accessibilityLabel="Open sound mixer"
+            accessibilityLabel={t('Open sound mixer', 'आवाज़ की सेटिंग खोलें', 'आवाजाची सेटिंग उघडा')}
             onPress={onOpenMixer}
             style={styles.miniIcon}
           >
@@ -234,7 +252,11 @@ export function LiveTalk({
           entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
           style={styles.captionBox}
         >
-          <Text style={[ui.body, { fontSize: 15, lineHeight: 21 }]} numberOfLines={3} ellipsizeMode="head">
+          <Text
+            style={[ui.body, { fontSize: 15, lineHeight: 21 }]}
+            numberOfLines={3}
+            ellipsizeMode="head"
+          >
             {caption}
           </Text>
         </Animated.View>
@@ -244,31 +266,47 @@ export function LiveTalk({
       <View style={[ui.row, { gap: 8 }]}>
         {canInterrupt ? (
           <TactilePress
-            accessibilityLabel={phase === 'Reading time' ? 'Take my turn' : 'Interrupt reply'}
+            accessibilityLabel={
+              phase === 'Reading time'
+                ? t('Take my turn', 'अब मैं बोलूँ', 'आता मी बोलतो')
+                : t('Interrupt reply', 'जवाब रोकें', 'उत्तर थांबवा')
+            }
             onPress={() => playback.current?.abort()}
             style={styles.interruptBtn}
           >
-            <Text style={ui.label}>{phase === 'Reading time' ? 'My turn' : 'Interrupt'}</Text>
+            <Text style={ui.label}>
+              {phase === 'Reading time'
+                ? t('My turn', 'मेरी बारी', 'माझी पाळी')
+                : t('Interrupt', 'रोकें', 'थांबवा')}
+            </Text>
           </TactilePress>
         ) : (
           <View style={styles.hintBox}>
             <Text style={[ui.small, { fontSize: 13 }]}>
               {listening
-                ? 'Speak freely — pause when done.'
+                ? t(
+                    'Speak freely — pause when done.',
+                    'बोलें और बात पूरी होने पर रुकें।',
+                    'बोला आणि बोलून झाल्यावर थांबा.',
+                  )
                 : phase === 'Thinking'
-                  ? 'Mic paused while replying.'
-                  : 'Getting ready to listen…'}
+                  ? t(
+                      'Mic paused while replying.',
+                      'जवाब के दौरान माइक बंद है।',
+                      'उत्तर देताना माइक बंद आहे.',
+                    )
+                  : t('Getting ready to listen…', 'माइक चालू हो रहा है…', 'माइक सुरू होत आहे…')}
             </Text>
           </View>
         )}
 
         <TactilePress
-          accessibilityLabel="End live conversation"
-          onPress={() => finish(true)}
+          accessibilityLabel={t('End live conversation', 'लाइव बातचीत बंद करें', 'लाइव्ह संवाद बंद करा')}
+          onPress={finish}
           style={styles.endBtn}
         >
           <PhoneOff size={18} color={c.paper} />
-          <Text style={[ui.label, { color: c.paper }]}>End</Text>
+          <Text style={[ui.label, { color: c.paper }]}>{t('End', 'समाप्त', 'बंद करा')}</Text>
         </TactilePress>
       </View>
     </View>
@@ -277,6 +315,7 @@ export function LiveTalk({
 
 const styles = StyleSheet.create({
   phasePill: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
@@ -285,6 +324,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   phaseText: {
+    flexShrink: 1,
     fontFamily: theme.fonts.heading,
     fontSize: 14,
   },

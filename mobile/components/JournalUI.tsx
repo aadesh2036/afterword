@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
@@ -277,6 +278,7 @@ export function BookInfo({
   current?: boolean;
   children?: ReactNode;
 }) {
+  const { t } = useAppLanguage();
   const width = compact ? (current ? 74 : 54) : 86;
   const coverNode = (
     <View style={{ position: 'relative' }}>
@@ -328,7 +330,11 @@ export function BookInfo({
         coverNode
       )}
       <View style={{ flex: 1, gap: 3 }}>
-        {current && <Text style={[ui.eyebrow, { fontSize: 10 }]}>Currently reading</Text>}
+        {current && (
+          <Text style={[ui.eyebrow, { fontSize: 10 }]}>
+            {t('Currently reading', 'अभी पढ़ रहे हैं', 'सध्या वाचत आहात')}
+          </Text>
+        )}
         <Text
           numberOfLines={3}
           style={[ui.title, { fontSize: compact ? 19 : 23, lineHeight: compact ? 24 : 28 }]}

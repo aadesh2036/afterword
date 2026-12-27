@@ -1,3 +1,4 @@
+import { useAppLanguage, AppLanguageButton } from '../i18n';
 import { useState } from 'react';
 import { Text, TouchableOpacity, View, StyleSheet } from 'react-native';
 import {
@@ -38,6 +39,7 @@ export function LibraryShelf({
   editBook: (book: Book) => void;
   discover: () => void;
 }) {
+  const { t } = useAppLanguage();
   const [query, setQuery] = useState('');
   const trimmed = query.trim().toLowerCase();
   const visible = trimmed
@@ -52,19 +54,30 @@ export function LibraryShelf({
     <>
       <View style={styles.header}>
         <View style={{ flex: 1, gap: 3 }}>
-          <Heading>Your library</Heading>
+          <Heading>{t('Your library', 'आपकी लाइब्रेरी', 'तुमचे ग्रंथालय')}</Heading>
           <Text style={ui.small}>
-            {books.length} {books.length === 1 ? 'book' : 'books'}
+            {books.length}{' '}
+            {books.length === 1 ? t('book', 'किताब', 'पुस्तक') : t('books', 'किताबें', 'पुस्तके')}
           </Text>
         </View>
-        <TactilePress accessibilityLabel="Add a book" onPress={add} style={styles.add}>
+        <TactilePress
+          accessibilityLabel={t('Add a book', 'किताब जोड़ें', 'पुस्तक जोडा')}
+          onPress={add}
+          style={styles.add}
+        >
           <BookPlus color={c.paper} size={22} />
-          <Text style={[ui.label, { color: c.paper, fontSize: 14 }]}>Add</Text>
+          <Text style={[ui.label, { color: c.paper, fontSize: 14 }]}>
+            {t('Add', 'जोड़ें', 'जोडा')}
+          </Text>
         </TactilePress>
       </View>
 
       <TactilePress
-        accessibilityLabel="Discover personalized book suggestions"
+        accessibilityLabel={t(
+          'Discover personalized book suggestions',
+          'अपने लिए किताबें खोजें',
+          'तुमच्यासाठी पुस्तके शोधा',
+        )}
         onPress={discover}
         scaleTo={0.98}
         style={styles.discoverBanner}
@@ -73,9 +86,15 @@ export function LibraryShelf({
           <Sparkles color={c.paper} size={21} />
         </View>
         <View style={{ flex: 1, gap: 1 }}>
-          <Text style={[ui.label, { color: c.paper, fontSize: 16 }]}>Discover your next read</Text>
+          <Text style={[ui.label, { color: c.paper, fontSize: 16 }]}>
+            {t('Discover your next read', 'अगली किताब खोजें', 'पुढचे पुस्तक शोधा')}
+          </Text>
           <Text style={[ui.small, { color: c.mist, fontSize: 13 }]}>
-            Based on the books and ideas you save
+            {t(
+              'Based on the books and ideas you save',
+              'आपकी किताबों और विचारों के आधार पर',
+              'तुमच्या पुस्तकांवर आणि विचारांवर आधारित',
+            )}
           </Text>
         </View>
         <ChevronRight color={c.sage} size={20} />
@@ -86,7 +105,7 @@ export function LibraryShelf({
           <Field
             value={query}
             onChangeText={setQuery}
-            placeholder="Search books or authors"
+            placeholder={t('Search books or authors', 'किताब या लेखक खोजें', 'पुस्तक किंवा लेखक शोधा')}
             style={{ paddingLeft: 44, paddingRight: query ? 44 : 16, minHeight: 48 }}
           />
           <View pointerEvents="none" style={styles.searchIcon}>
@@ -95,7 +114,7 @@ export function LibraryShelf({
           {!!query && (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Clear search"
+              accessibilityLabel={t('Clear search', 'खोज हटाएँ', 'शोध पुसा')}
               onPress={() => setQuery('')}
               style={styles.clearIcon}
             >
@@ -108,7 +127,9 @@ export function LibraryShelf({
       <View style={styles.bookList}>
         {!visible.length && (
           <View style={[ui.panel, { alignItems: 'center', paddingVertical: 26 }]}>
-            <Text style={ui.small}>No books match “{query}”.</Text>
+            <Text style={ui.small}>
+              {t('No books found', 'कोई किताब नहीं मिली', 'पुस्तक सापडले नाही')} · {query}
+            </Text>
           </View>
         )}
         {visible.map((book, index) => {
@@ -130,7 +151,7 @@ export function LibraryShelf({
                       <View style={[ui.row, { gap: 4 }]}>
                         <Check color={c.forest} size={14} />
                         <Text style={[ui.small, { color: c.forest, fontSize: 12 }]}>
-                          Currently reading
+                          {t('Currently reading', 'अभी पढ़ रहे हैं', 'सध्या वाचत आहात')}
                         </Text>
                       </View>
                     )}
@@ -178,38 +199,51 @@ export function CreateBook({
   create: () => void;
   cancel?: () => void;
 }) {
+  const { t } = useAppLanguage();
   const [pickingCover, setPickingCover] = useState(false);
 
   return (
     <>
       <SectionRise style={styles.intro}>
-        <Heading>Start a book journal</Heading>
-        <Copy>All you need is a title. You can change the cover anytime.</Copy>
+        <Heading>{t('Start a book journal', 'किताब की डायरी बनाएँ', 'वाचन डायरी सुरू करा')}</Heading>
+        <Copy>
+          {t(
+            'All you need is a title. You can change the cover anytime.',
+            'बस किताब का नाम लिखें। आप कवर कभी भी बदल सकते हैं।',
+            'फक्त पुस्तकाचे नाव लिहा. मुखपृष्ठ कधीही बदलता येईल.',
+          )}
+        </Copy>
       </SectionRise>
 
       {/* Live interactive cover preview */}
       <SectionRise delay={45}>
         <TactilePress
-          accessibilityLabel="Customize book cover"
+          accessibilityLabel={t('Customize book cover', 'किताब का कवर बदलें', 'पुस्तकाचे मुखपृष्ठ बदला')}
           onPress={() => setPickingCover(true)}
           scaleTo={0.985}
           style={styles.coverBanner}
         >
           <BookCover
-            title={title || 'Your next book'}
+            title={title || t('Your next book', 'आपकी अगली किताब', 'तुमचे पुढचे पुस्तक')}
             author={author}
             cover={cover}
             width={74}
             animate
           />
           <View style={{ flex: 1, gap: 6 }}>
-            <Text style={ui.label}>Book cover</Text>
+            <Text style={ui.label}>{t('Book cover', 'किताब का कवर', 'मुखपृष्ठ')}</Text>
             <Text style={[ui.small, { fontSize: 13, lineHeight: 18 }]}>
-              Choose a design or take a photo.
+              {t(
+                'Choose a design or take a photo.',
+                'डिज़ाइन चुनें या फ़ोटो लें।',
+                'डिझाइन निवडा किंवा फोटो काढा.',
+              )}
             </Text>
             <View style={styles.coverPill}>
               <Palette size={15} color={c.forest} />
-              <Text style={[ui.label, { fontSize: 13, color: c.forest }]}>Customize cover</Text>
+              <Text style={[ui.label, { fontSize: 13, color: c.forest }]}>
+                {t('Customize cover', 'कवर बदलें', 'मुखपृष्ठ बदला')}
+              </Text>
             </View>
           </View>
         </TactilePress>
@@ -217,9 +251,9 @@ export function CreateBook({
 
       <SectionRise delay={90} style={{ gap: 14 }}>
         <View style={{ gap: 8 }}>
-          <Text style={ui.label}>Book title</Text>
+          <Text style={ui.label}>{t('Book title', 'किताब का नाम', 'पुस्तकाचे नाव')}</Text>
           <Field
-            placeholder="Title of your book"
+            placeholder={t('Title of your book', 'किताब का नाम लिखें', 'पुस्तकाचे नाव लिहा')}
             value={title}
             maxLength={300}
             onChangeText={setTitle}
@@ -227,16 +261,17 @@ export function CreateBook({
         </View>
         <View style={{ gap: 8 }}>
           <Text style={ui.label}>
-            Author <Text style={ui.small}>(optional)</Text>
+            {t('Author', 'लेखक', 'लेखक')}{' '}
+            <Text style={ui.small}>{t('(optional)', '(वैकल्पिक)', '(ऐच्छिक)')}</Text>
           </Text>
           <Field
-            placeholder="Author’s name"
+            placeholder={t('Author’s name', 'लेखक का नाम', 'लेखकाचे नाव')}
             value={author}
             maxLength={200}
             onChangeText={setAuthor}
           />
         </View>
-        <Text style={ui.label}>Group entries by</Text>
+        <Text style={ui.label}>{t('Group entries by', 'प्रविष्टियाँ कैसे रखें', 'नोंदी कशा ठेवायच्या')}</Text>
         <View style={[ui.row, { alignItems: 'stretch', gap: 10 }]}>
           {[false, true].map((chapter) => {
             const Icon = chapter ? List : CalendarDays;
@@ -264,9 +299,13 @@ export function CreateBook({
                     {active && <Check size={13} color={c.paper} />}
                   </View>
                 </View>
-                <Text style={ui.label}>{chapter ? 'Chapter' : 'Date'}</Text>
+                <Text style={ui.label}>
+                  {chapter ? t('Chapter', 'अध्याय', 'प्रकरण') : t('Date', 'तारीख', 'तारीख')}
+                </Text>
                 <Text style={[ui.small, { fontSize: 13, lineHeight: 18 }]}>
-                  {chapter ? 'Follow the book' : 'Follow your days'}
+                  {chapter
+                    ? t('Follow the book', 'अध्याय के अनुसार', 'प्रकरणानुसार')
+                    : t('Follow your days', 'तारीख के अनुसार', 'तारखेनुसार')}
                 </Text>
               </TactilePress>
             );
@@ -276,18 +315,18 @@ export function CreateBook({
 
       <SectionRise delay={135} style={{ gap: 10 }}>
         <Button
-          title="Create journal"
+          title={t('Create journal', 'डायरी बनाएँ', 'डायरी तयार करा')}
           icon={<BookPlus size={20} color={c.paper} />}
           onPress={create}
           disabled={!title.trim()}
         />
-        {cancel && <Button light title="Cancel" onPress={cancel} />}
+        {cancel && <Button light title={t('Cancel', 'रद्द करें', 'रद्द करा')} onPress={cancel} />}
       </SectionRise>
 
       {pickingCover && (
         <CoverEditor
           visible
-          initialTitle={title || 'Your next book'}
+          initialTitle={title || t('Your next book', 'आपकी अगली किताब', 'तुमचे पुढचे पुस्तक')}
           initialAuthor={author}
           initialCover={cover}
           onClose={() => setPickingCover(false)}
@@ -314,6 +353,7 @@ export function JournalEntries({
   open: (entry: Entry) => void;
   editCover?: () => void;
 }) {
+  const { t } = useAppLanguage();
   const [query, setQuery] = useState('');
   const trimmed = query.trim().toLowerCase();
   const filtered = trimmed
@@ -339,18 +379,21 @@ export function JournalEntries({
   }
   return (
     <>
-      <Heading>Your journal</Heading>
+      <Heading>{t('Your journal', 'आपकी डायरी', 'तुमची डायरी')}</Heading>
       <View style={styles.libraryCard}>
         <View style={{ flex: 1 }}>
           <BookInfo book={book} compact onEditCover={editCover}>
             <Text style={ui.small}>
-              {entries.length} {entries.length === 1 ? 'reflection' : 'reflections'}
+              {entries.length}{' '}
+              {entries.length === 1
+                ? t('reflection', 'विचार', 'विचार')
+                : t('reflections', 'विचार', 'विचार')}
             </Text>
           </BookInfo>
         </View>
       </View>
       <Button
-        title="New reflection"
+        title={t('New reflection', 'नया विचार लिखें', 'नवा विचार लिहा')}
         icon={<PenLine color={c.paper} size={21} />}
         onPress={reflect}
       />
@@ -359,7 +402,11 @@ export function JournalEntries({
           <Field
             value={query}
             onChangeText={setQuery}
-            placeholder="Search reflections or passages"
+            placeholder={t(
+              'Search reflections or passages',
+              'विचार या अंश खोजें',
+              'विचार किंवा उतारे शोधा',
+            )}
             style={{ paddingLeft: 44, paddingRight: query ? 44 : 16, minHeight: 48 }}
           />
           <View pointerEvents="none" style={styles.searchIcon}>
@@ -368,7 +415,7 @@ export function JournalEntries({
           {!!query && (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Clear search"
+              accessibilityLabel={t('Clear search', 'खोज हटाएँ', 'शोध पुसा')}
               onPress={() => setQuery('')}
               style={styles.clearIcon}
             >
@@ -383,11 +430,23 @@ export function JournalEntries({
             <View style={styles.roundIcon}>
               <NotebookText color={c.forest} size={26} />
             </View>
-            <Text style={ui.label}>{trimmed ? 'No matching entries' : 'A fresh page'}</Text>
+            <Text style={ui.label}>
+              {trimmed
+                ? t('No matching entries', 'कोई परिणाम नहीं', 'नोंदी सापडल्या नाहीत')
+                : t('A fresh page', 'एक नया पन्ना', 'नवे पान')}
+            </Text>
             <Text style={[ui.body, { textAlign: 'center' }]}>
               {trimmed
-                ? 'Try a different keyword or clear the search.'
-                : 'Your first reflection will appear here.'}
+                ? t(
+                    'Try a different keyword or clear the search.',
+                    'दूसरा शब्द खोजें या खोज हटाएँ।',
+                    'दुसरा शब्द शोधा किंवा शोध पुसा.',
+                  )
+                : t(
+                    'Your first reflection will appear here.',
+                    'आपका पहला विचार यहाँ दिखेगा।',
+                    'तुमचा पहिला विचार येथे दिसेल.',
+                  )}
             </Text>
           </View>
         </SectionRise>
@@ -434,20 +493,31 @@ export function Account({
   back: () => void;
   signOut: () => void;
 }) {
+  const { t } = useAppLanguage();
   return (
     <>
-      <Heading>Account</Heading>
+      <Heading>{t('Account', 'खाता', 'खाते')}</Heading>
       <SectionRise>
         <View style={[ui.panel, { alignItems: 'center', paddingVertical: 26, gap: 12 }]}>
           <View style={[styles.roundIcon, { width: 76, height: 76, borderRadius: 38 }]}>
             <UserRound color={c.forest} size={35} />
           </View>
           <Text style={[ui.label, { textAlign: 'center' }]}>{reader.email}</Text>
+          <AppLanguageButton />
         </View>
       </SectionRise>
       <SectionRise delay={60} style={{ gap: 10 }}>
-        <Button light title="Back" icon={<ArrowLeft color={c.forest} size={20} />} onPress={back} />
-        <Button title="Sign out" icon={<LogOut color={c.paper} />} onPress={signOut} />
+        <Button
+          light
+          title={t('Back', 'वापस', 'मागे')}
+          icon={<ArrowLeft color={c.forest} size={20} />}
+          onPress={back}
+        />
+        <Button
+          title={t('Sign out', 'लॉग आउट करें', 'लॉग आउट करा')}
+          icon={<LogOut color={c.paper} />}
+          onPress={signOut}
+        />
       </SectionRise>
     </>
   );
@@ -464,6 +534,7 @@ export function EntryDetails({
   back: () => void;
   tab: string;
 }) {
+  const { t } = useAppLanguage();
   return (
     <>
       <TactilePress
@@ -471,17 +542,17 @@ export function EntryDetails({
         style={[ui.row, { alignSelf: 'flex-start', minHeight: 48, paddingRight: 10 }]}
       >
         <ArrowLeft color={c.forest} size={23} />
-        <Text style={ui.label}>Back to {tab}</Text>
+        <Text style={ui.label}>{t(`Back to ${tab}`, 'वापस', 'मागे')}</Text>
       </TactilePress>
       <SectionRise style={{ gap: 6 }}>
-        <Text style={ui.eyebrow}>Reflection</Text>
+        <Text style={ui.eyebrow}>{t('Reflection', 'विचार', 'विचार')}</Text>
         <Heading>{entry.chapter || book.title}</Heading>
         <Text style={ui.small}>{new Date(entry.createdAt).toLocaleString()}</Text>
       </SectionRise>
       {!!entry.approved?.note && (
         <SectionRise delay={50}>
           <View style={[ui.panel, { backgroundColor: c.mist }]}>
-            <Text style={ui.label}>My reflection</Text>
+            <Text style={ui.label}>{t('My reflection', 'मेरा विचार', 'माझा विचार')}</Text>
             <Text selectable style={ui.prose}>
               {entry.approved.note}
             </Text>
@@ -493,7 +564,7 @@ export function EntryDetails({
           <View style={ui.panel}>
             <View style={ui.row}>
               <NotebookText color={c.forest} size={20} />
-              <Text style={ui.label}>My words</Text>
+              <Text style={ui.label}>{t('My words', 'मेरे शब्द', 'माझे शब्द')}</Text>
             </View>
             <Text selectable style={ui.prose}>
               {entry.original}
@@ -506,7 +577,7 @@ export function EntryDetails({
           <View style={ui.panel}>
             <View style={ui.row}>
               <BookOpen color={c.forest} size={20} />
-              <Text style={ui.label}>Passage</Text>
+              <Text style={ui.label}>{t('Passage', 'अंश', 'उतारा')}</Text>
             </View>
             <View style={{ borderLeftWidth: 2, borderLeftColor: c.sage, paddingLeft: 12 }}>
               <Text selectable style={ui.prose}>

@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -17,14 +18,20 @@ type Props = {
   value: Language;
   change: (language: Language) => void;
   page?: boolean;
+  title?: string;
   disabled?: boolean;
 };
 
-export function LanguagePicker({ value, change, page, disabled }: Props) {
+export function LanguagePicker({ value, change, page, disabled, title }: Props) {
+  const { t } = useAppLanguage();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
-  const label = page ? 'Page language' : 'Conversation language';
+  const label =
+    title ??
+    (page
+      ? t('Page language', 'पन्ने की भाषा', 'पानाची भाषा')
+      : t('Conversation language', 'बातचीत की भाषा', 'संवादाची भाषा'));
   const matches = (Object.keys(languages) as Language[]).filter((code) =>
     languages[code].slice(0, 2).join(' ').toLowerCase().includes(query.trim().toLowerCase()),
   );
@@ -65,7 +72,7 @@ export function LanguagePicker({ value, change, page, disabled }: Props) {
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
             <Pressable
-              accessibilityLabel="Close language list"
+              accessibilityLabel={t('Close language list', 'भाषा सूची बंद करें', 'भाषा यादी बंद करा')}
               style={{ flex: 1 }}
               onPress={close}
             />
@@ -90,7 +97,7 @@ export function LanguagePicker({ value, change, page, disabled }: Props) {
                 <TouchableOpacity
                   onPress={close}
                   accessibilityRole="button"
-                  accessibilityLabel="Close"
+                  accessibilityLabel={t('Close', 'बंद करें', 'बंद करा')}
                   style={{
                     width: 48,
                     height: 48,
@@ -104,7 +111,7 @@ export function LanguagePicker({ value, change, page, disabled }: Props) {
                 </TouchableOpacity>
               </View>
               <Field
-                placeholder="Search 23 languages"
+                placeholder={t('Search 23 languages', '23 भाषाओं में खोजें', '23 भाषांमध्ये शोधा')}
                 value={query}
                 autoCorrect={false}
                 onFocus={() => setSearching(true)}
@@ -115,13 +122,23 @@ export function LanguagePicker({ value, change, page, disabled }: Props) {
                 <View style={[ui.row, { gap: 6 }]}>
                   <Volume2 size={17} color={c.secondary} />
                   <Text style={[ui.small, { flex: 1 }]}>
-                    Speaker icons mark spoken replies. You can speak in all 23 languages.
+                    {t(
+                      'Speaker icons mark spoken replies. You can speak in all 23 languages.',
+                      'स्पीकर के निशान वाली भाषाओं में आप जवाब सुन सकते हैं। आप सभी 23 भाषाओं में बोल सकते हैं।',
+                      'स्पीकरचे चिन्ह असलेल्या भाषांत उत्तर ऐकता येते. तुम्ही सर्व 23 भाषांत बोलू शकता.',
+                    )}
                   </Text>
                 </View>
               )}
               <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
                 {!matches.length && (
-                  <Text style={ui.body}>No matches. Try the English or local name.</Text>
+                  <Text style={ui.body}>
+                    {t(
+                      'No matches. Try the English or local name.',
+                      'भाषा नहीं मिली। अंग्रेज़ी या स्थानीय नाम लिखें।',
+                      'भाषा सापडली नाही. इंग्रजी किंवा स्थानिक नाव लिहा.',
+                    )}
+                  </Text>
                 )}
                 {matches.map((code) => (
                   <TouchableOpacity
@@ -130,7 +147,11 @@ export function LanguagePicker({ value, change, page, disabled }: Props) {
                     accessibilityState={{ checked: code === value }}
                     accessibilityLabel={
                       languages[code][0] +
-                      (page ? '' : hasVoice(code) ? ', spoken replies' : ', text replies')
+                      (page
+                        ? ''
+                        : hasVoice(code)
+                          ? t(', spoken replies', ', बोलकर जवाब', ', बोलून उत्तर')
+                          : t(', text replies', ', लिखकर जवाब', ', लिखित उत्तर'))
                     }
                     onPress={() => {
                       change(code);

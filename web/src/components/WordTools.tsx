@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
   ArrowLeft,
@@ -26,6 +27,8 @@ function normalizeWord(s: string) {
 }
 
 export function WordBubble({
+  open,
+  setOpen,
   token,
   defaultLanguage,
   currentBookId,
@@ -37,10 +40,12 @@ export function WordBubble({
   defaultLanguage: Language;
   currentBookId?: string;
   words: WordEntry[];
+  open: boolean;
+  setOpen: (open: boolean) => void;
   onWordSaved: (entry: WordEntry) => void;
   onOpenLibrary: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const { t } = useAppLanguage();
   const [query, setQuery] = useState('');
   const [targetLang, setTargetLang] = useState<Language>(defaultLanguage);
   const [busy, setBusy] = useState(false);
@@ -75,7 +80,11 @@ export function WordBubble({
       });
       setResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Lookup failed.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Lookup failed.', 'खोज असफल रही।', 'शोध अयशस्वी झाला.'),
+      );
     } finally {
       setBusy(false);
     }
@@ -99,7 +108,11 @@ export function WordBubble({
       setResult({ ...result, savedId: created._id });
       onWordSaved(created);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save word.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not save word.', 'शब्द सहेजा नहीं गया।', 'शब्द जतन झाला नाही.'),
+      );
     } finally {
       setSaving(false);
     }
@@ -122,11 +135,11 @@ export function WordBubble({
           setOpen(true);
         }}
         aria-label={`Open difficult word lookup (${words.length} saved)`}
-        title="Look up a word"
+        title={t('Look up a word', 'शब्द खोजें', 'शब्द शोधा')}
         className="min-h-11 min-w-11 flex gap-2 items-center justify-center text-forest font-bold text-sm lg:px-4 rounded-full border border-line hover:bg-mist"
       >
         <BookA size={20} />
-        <span className="hidden lg:inline">Look up a word</span>
+        <span className="hidden lg:inline">{t('Look up a word', 'शब्द खोजें', 'शब्द शोधा')}</span>
       </button>
 
       {open && (
@@ -137,8 +150,16 @@ export function WordBubble({
                 <BookA className="h-5 w-5" />
               </span>
               <div className="flex-1">
-                <h3 className="font-bold text-lg text-ink">Word meaning</h3>
-                <p className="text-xs text-muted">Choose the language for your definition.</p>
+                <h3 className="font-bold text-lg text-ink">
+                  {t('Word meaning', 'शब्द का अर्थ', 'शब्दाचा अर्थ')}
+                </h3>
+                <p className="text-xs text-muted">
+                  {t(
+                    'Choose the language for your definition.',
+                    'अर्थ किस भाषा में चाहिए?',
+                    'अर्थ कोणत्या भाषेत हवा?',
+                  )}
+                </p>
               </div>
               <button
                 type="button"
@@ -160,7 +181,7 @@ export function WordBubble({
                   setQuery(e.target.value);
                   setResult(undefined);
                 }}
-                placeholder="Type any word…"
+                placeholder={t('Type any word…', 'शब्द लिखें…', 'शब्द लिहा…')}
                 className="flex-1 h-12 rounded-2xl bg-ivory px-4 text-ink outline-none focus:ring-2 focus:ring-sage"
               />
               <button
@@ -181,7 +202,11 @@ export function WordBubble({
               }}
             />
 
-            {busy && <p className="text-sm font-bold text-forest">Looking up your word…</p>}
+            {busy && (
+              <p className="text-sm font-bold text-forest">
+                {t('Looking up your word…', 'शब्द खोज रहे हैं…', 'शब्द शोधत आहोत…')}
+              </p>
+            )}
             {error && (
               <p role="alert" className="rounded-xl bg-[#F6E2DD] px-3 py-2 text-sm text-clay-deep">
                 {error}
@@ -205,7 +230,9 @@ export function WordBubble({
                     }`}
                   >
                     {result.cached ? <Zap className="h-3 w-3" /> : <Sparkles className="h-3 w-3" />}
-                    {isSaved ? 'In your library' : 'AI definition'}
+                    {isSaved
+                      ? t('In your library', 'सहेजा गया', 'जतन झाला')
+                      : t('AI definition', 'AI का अर्थ', 'AI ने दिलेला अर्थ')}
                   </span>
                 </div>
 
@@ -233,10 +260,10 @@ export function WordBubble({
                     <BookmarkPlus className="h-4 w-4" />
                   )}
                   {isSaved
-                    ? `Saved (${languages[result.targetLanguage][0]})`
+                    ? `${t('Saved', 'सहेजा गया', 'जतन केले')} (${languages[result.targetLanguage][0]})`
                     : saving
-                      ? 'Saving…'
-                      : 'Save to word library'}
+                      ? t('Saving…', 'सहेज रहे हैं…', 'जतन होत आहे…')
+                      : t('Save to word library', 'शब्द सहेजें', 'शब्द जतन करा')}
                 </button>
               </div>
             )}
@@ -251,9 +278,16 @@ export function WordBubble({
             >
               <Library className="h-5 w-5 text-forest" />
               <div>
-                <p className="font-bold text-sm text-ink">Word library</p>
+                <p className="font-bold text-sm text-ink">
+                  {t('Word library', 'शब्द संग्रह', 'शब्दसंग्रह')}
+                </p>
                 <p className="text-xs text-muted">
-                  {words.length} saved · Practice with flashcards
+                  {words.length}{' '}
+                  {t(
+                    'saved · Practice with flashcards',
+                    'शब्द · कार्ड से अभ्यास करें',
+                    'शब्द · कार्डने सराव करा',
+                  )}
                 </p>
               </div>
             </button>
@@ -275,6 +309,7 @@ export function WordLibraryModal({
   onClose: () => void;
   onWordsChange: (next: WordEntry[]) => void;
 }) {
+  const { t } = useAppLanguage();
   // Keep this round stable when a rating moves a word to mastered.
   const [deck, setDeck] = useState<WordEntry[]>([]);
   const [mode, setMode] = useState<'list' | 'flashcards'>('list');
@@ -341,9 +376,12 @@ export function WordLibraryModal({
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div>
-            <h2 className="text-xl font-bold text-ink">Word library</h2>
+            <h2 className="text-xl font-bold text-ink">
+              {t('Word library', 'शब्द संग्रह', 'शब्दसंग्रह')}
+            </h2>
             <p className="text-xs text-muted">
-              {words.length} words · {mastered} mastered
+              {words.length} {t('words', 'शब्द', 'शब्द')} · {mastered}{' '}
+              {t('mastered', 'याद हैं', 'पाठ झाले')}
             </p>
           </div>
         </div>
@@ -357,7 +395,7 @@ export function WordLibraryModal({
                 mode === 'list' ? 'bg-forest text-ivory' : 'text-ink'
               }`}
             >
-              <List className="h-4 w-4" /> Words
+              <List className="h-4 w-4" /> {t('Words', 'शब्द', 'शब्द')}
             </button>
             <button
               type="button"
@@ -366,7 +404,7 @@ export function WordLibraryModal({
                 mode === 'flashcards' ? 'bg-forest text-ivory' : 'text-ink'
               }`}
             >
-              <Layers className="h-4 w-4" /> Flashcards
+              <Layers className="h-4 w-4" /> {t('Flashcards', 'अभ्यास कार्ड', 'सराव कार्ड')}
             </button>
           </div>
         </div>
@@ -374,9 +412,15 @@ export function WordLibraryModal({
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {words.length === 0 ? (
             <div className="rounded-[24px] bg-ivory p-10 text-center space-y-2">
-              <p className="font-bold text-lg text-ink">No saved words yet</p>
+              <p className="font-bold text-lg text-ink">
+                {t('No saved words yet', 'अभी कोई शब्द नहीं है', 'अद्याप शब्द नाहीत')}
+              </p>
               <p className="text-sm text-muted">
-                Use the book icon beside your profile to look up and save a word.
+                {t(
+                  'Open Difficult word on Home to look up and save a word.',
+                  'होम पर कठिन शब्द खोलें और शब्द सहेजें।',
+                  'मुख्य पानावर कठीण शब्द उघडा आणि शब्द जतन करा.',
+                )}
               </p>
             </div>
           ) : mode === 'list' ? (
@@ -384,7 +428,11 @@ export function WordLibraryModal({
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search saved words or meanings"
+                placeholder={t(
+                  'Search saved words or meanings',
+                  'शब्द या अर्थ खोजें',
+                  'शब्द किंवा अर्थ शोधा',
+                )}
                 className="w-full h-11 rounded-2xl bg-ivory px-4 text-ink outline-none focus:ring-2 focus:ring-sage"
               />
               <div className="flex flex-wrap gap-2">
@@ -398,10 +446,10 @@ export function WordLibraryModal({
                     }`}
                   >
                     {f === 'all'
-                      ? `All (${words.length})`
+                      ? `${t('All', 'सभी', 'सर्व')} (${words.length})`
                       : f === 'learning'
-                        ? `Learning (${words.length - mastered})`
-                        : `Mastered (${mastered})`}
+                        ? `${t('Learning', 'अभ्यास', 'सराव')} (${words.length - mastered})`
+                        : `${t('Mastered', 'याद है', 'पाठ झाले')} (${mastered})`}
                   </button>
                 ))}
               </div>
@@ -443,7 +491,9 @@ export function WordLibraryModal({
                         />
                       ))}
                       <span className="text-[11px] text-muted ml-1">
-                        {item.stage >= 3 ? 'Mastered' : `Level ${item.stage} of 3`}
+                        {item.stage >= 3
+                          ? t('Mastered', 'याद है', 'पाठ झाले')
+                          : `${t('Level', 'स्तर', 'पातळी')} ${item.stage} / 3`}
                       </span>
                     </div>
                   </div>
@@ -453,21 +503,23 @@ export function WordLibraryModal({
           ) : done || !card ? (
             <div className="rounded-[24px] bg-mist p-10 text-center space-y-4">
               <Sparkles className="h-10 w-10 text-forest mx-auto" />
-              <h3 className="text-2xl font-bold text-ink">Nice review session!</h3>
+              <h3 className="text-2xl font-bold text-ink">
+                {t('Nice review session!', 'बहुत अच्छा अभ्यास!', 'छान सराव झाला!')}
+              </h3>
               <button
                 type="button"
                 onClick={startDeck}
                 className="h-12 px-6 rounded-2xl bg-forest text-ivory font-bold"
               >
-                Review again
+                {t('Review again', 'फिर दोहराएँ', 'पुन्हा सराव करा')}
               </button>
             </div>
           ) : (
             <div className="max-w-md mx-auto space-y-4">
               <div className="flex justify-between text-sm text-muted font-bold">
-                <span>Flashcards</span>
+                <span>{t('Flashcards', 'अभ्यास कार्ड', 'सराव कार्ड')}</span>
                 <span>
-                  {idx + 1} of {deck.length}
+                  {idx + 1} / {deck.length}
                 </span>
               </div>
               <div className="h-2 rounded-full bg-cream overflow-hidden">
@@ -501,7 +553,9 @@ export function WordLibraryModal({
                     aria-hidden={!flipped}
                     className="flip-face flip-back min-h-[260px] rounded-[26px] bg-ivory p-7 flex flex-col justify-center gap-3"
                   >
-                    <span className="text-xs font-bold tracking-wider text-forest">MEANING</span>
+                    <span className="text-xs font-bold tracking-wider text-forest">
+                      {t('MEANING', 'अर्थ', 'अर्थ')}
+                    </span>
                     <p className="text-2xl font-bold text-ink leading-snug">{card.meaning}</p>
                     {card.example && (
                       <p className="border-l-2 border-sage pl-3 text-sm text-muted">
@@ -527,7 +581,8 @@ export function WordLibraryModal({
                     onClick={() => void rate('again')}
                     className="h-12 rounded-2xl bg-[#F6E2DD] text-clay-deep font-bold flex items-center justify-center gap-2"
                   >
-                    <RotateCcw className="h-4 w-4" /> Practice again
+                    <RotateCcw className="h-4 w-4" />{' '}
+                    {t('Practice again', 'फिर अभ्यास करें', 'पुन्हा सराव करा')}
                   </button>
                   <button
                     type="button"
@@ -535,7 +590,7 @@ export function WordLibraryModal({
                     onClick={() => void rate('got_it')}
                     className="h-12 rounded-2xl bg-forest text-ivory font-bold flex items-center justify-center gap-2"
                   >
-                    <Check className="h-4 w-4" /> Got it
+                    <Check className="h-4 w-4" /> {t('Got it', 'याद है', 'आठवले')}
                   </button>
                 </div>
               ) : (
@@ -544,7 +599,7 @@ export function WordLibraryModal({
                   onClick={() => setFlipped(true)}
                   className="w-full h-12 rounded-2xl bg-forest text-ivory font-bold"
                 >
-                  Reveal meaning
+                  {t('Reveal meaning', 'अर्थ देखें', 'अर्थ पाहा')}
                 </button>
               )}
               <div className="flex justify-between">
@@ -557,7 +612,7 @@ export function WordLibraryModal({
                   }}
                   className="h-10 px-4 rounded-xl bg-ivory font-bold text-sm flex items-center gap-1 disabled:opacity-40"
                 >
-                  <ChevronLeft className="h-4 w-4" /> Prev
+                  <ChevronLeft className="h-4 w-4" /> {t('Prev', 'पिछला', 'मागे')}
                 </button>
                 <button
                   type="button"
@@ -568,7 +623,7 @@ export function WordLibraryModal({
                   }}
                   className="h-10 px-4 rounded-xl bg-ivory font-bold text-sm flex items-center gap-1 disabled:opacity-40"
                 >
-                  Skip <ChevronRight className="h-4 w-4" />
+                  {t('Skip', 'छोड़ें', 'वगळा')} <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
             </div>

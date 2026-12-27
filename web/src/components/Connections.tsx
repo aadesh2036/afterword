@@ -1,18 +1,13 @@
+import { useAppLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
 import { request, type Entry } from '../lib/api';
 import { ChevronRight, Link2, ArrowLeft } from 'lucide-react';
 
 type Source = { book: string; id: string; title: string; text: string };
-const labels = {
-  shared: 'Shared idea',
-  contrast: 'Different views',
-  complement: 'Complementary ideas',
-  application: 'Idea in practice',
-};
 type Card = {
   _id: string;
   title: string;
-  relation: keyof typeof labels;
+  relation: 'shared' | 'contrast' | 'complement' | 'application';
   pair: Source[];
   explanation: string;
   question?: string;
@@ -83,19 +78,26 @@ function useConnections(token: string) {
 }
 
 export function Connections({ token }: { token: string }) {
+  const { t } = useAppLanguage();
+  const labels = {
+    shared: t('Shared idea', 'समान विचार', 'समान विचार'),
+    contrast: t('Different views', 'अलग दृष्टिकोण', 'वेगळे दृष्टिकोन'),
+    complement: t('Complementary ideas', 'पूरक विचार', 'पूरक विचार'),
+    application: t('Idea in practice', 'विचार का उपयोग', 'विचाराचा वापर'),
+  };
   const { canRefresh, feed, card, original, error, act, busy, close, next } = useConnections(token);
   if (!feed && !error) return null;
   return (
     <section className="mt-8 space-y-3">
       <h2 className="text-2xl flex items-center gap-3">
         <Link2 size={23} />
-        Connections
+        {t('Connections', 'विचारों के बीच संबंध', 'विचारांचे धागे')}
       </h2>
       {original ? (
         <article className="rounded-2xl p-5 bg-ivory space-y-4">
           <button className="flex gap-2 items-center font-bold min-h-11" onClick={close}>
             <ArrowLeft size={18} />
-            Back to Connections
+            {t('Back to Connections', 'संबंधों पर वापस जाएँ', 'दुव्यांकडे परत जा')}
           </button>
           <h3 className="text-2xl">{original.source.title}</h3>
           <p className="text-muted">
@@ -137,11 +139,11 @@ export function Connections({ token }: { token: string }) {
           {card.question && <p className="prose-text italic">{card.question}</p>}
           <div className="flex justify-between">
             <button className="min-h-11 text-muted" disabled={busy} onClick={() => act('dismiss')}>
-              Dismiss
+              {t('Dismiss', 'हटाएँ', 'बाजूला ठेवा')}
             </button>
             {feed && feed.cards.length > 1 && (
               <button onClick={next} className="font-bold">
-                Next connection →
+                {t('Next connection →', 'अगला संबंध →', 'पुढील दुवा →')}
               </button>
             )}
           </div>
@@ -150,8 +152,16 @@ export function Connections({ token }: { token: string }) {
         !error && (
           <p className="text-muted">
             {feed?.pending
-              ? 'Looking for links across your books…'
-              : 'When ideas from different books connect, you’ll find them here.'}
+              ? t(
+                  'Looking for links across your books…',
+                  'किताबों में संबंध खोज रहे हैं…',
+                  'पुस्तकांमधले दुवे शोधत आहोत…',
+                )
+              : t(
+                  'When ideas from different books connect, you’ll find them here.',
+                  'अलग-अलग किताबों के विचारों का संबंध यहाँ दिखेगा।',
+                  'वेगवेगळ्या पुस्तकांतील विचारांचे दुवे इथे दिसतील.',
+                )}
           </p>
         )
       )}
@@ -162,7 +172,9 @@ export function Connections({ token }: { token: string }) {
           disabled={busy}
           onClick={() => act(canRefresh && !feed?.retry ? 'refresh' : 'retry')}
         >
-          {canRefresh && !feed?.retry ? 'Refresh' : 'Retry discovery'}
+          {canRefresh && !feed?.retry
+            ? t('Refresh', 'फिर देखें', 'पुन्हा पहा')
+            : t('Retry discovery', 'फिर खोजें', 'पुन्हा शोधा')}
         </button>
       )}
     </section>

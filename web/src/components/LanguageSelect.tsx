@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import { ChevronDown, Languages, Volume2 } from 'lucide-react';
 import { hasVoice, languages, type Language } from '../lib/languages';
 
@@ -7,7 +8,7 @@ export function LanguageSelect({
   showVoiceHint = false,
   disabled = false,
   className = '',
-  label = 'Language',
+  label,
 }: {
   value: Language;
   onChange: (lang: Language) => void;
@@ -16,13 +17,14 @@ export function LanguageSelect({
   className?: string;
   label?: string;
 }) {
+  const { t } = useAppLanguage();
   return (
     <label
       className={`relative flex items-center gap-2 rounded-2xl bg-ivory px-3.5 py-3 text-sm font-bold text-ink ${disabled ? 'opacity-60' : ''} ${className}`}
     >
       <Languages className="h-4 w-4 shrink-0 text-forest" />
       <select
-        aria-label={label}
+        aria-label={label ?? t('Language', 'भाषा', 'भाषा')}
         disabled={disabled}
         value={value}
         onChange={(e) => onChange(e.target.value as Language)}
@@ -32,7 +34,7 @@ export function LanguageSelect({
           <option key={code} value={code}>
             {languages[code][0]}
             {code !== 'en' ? ` · ${languages[code][1]}` : ''}
-            {showVoiceHint && hasVoice(code) ? ' · Voice' : ''}
+            {showVoiceHint && hasVoice(code) ? t(' · Voice', ' · आवाज़', ' · आवाज') : ''}
           </option>
         ))}
       </select>

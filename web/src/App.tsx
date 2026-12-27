@@ -1,3 +1,4 @@
+import { useAppLanguage, AppLanguageButton } from './i18n';
 import { Brand } from './components/Brand';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -59,8 +60,16 @@ async function loadLibrary(token: string): Promise<LibraryState> {
 }
 
 export function App() {
+  const { t } = useAppLanguage();
+  const tabNames = {
+    Home: t('Home', 'होम', 'मुख्य पान'),
+    Journal: t('Journal', 'डायरी', 'दैनंदिनी'),
+    Recall: t('Recall', 'दोहराएँ', 'उजळणी'),
+    Library: t('Library', 'पुस्तकालय', 'ग्रंथालय'),
+  };
   const [data, setData] = useState<LibraryState>();
   const [booting, setBooting] = useState(true);
+  const [lookupOpen, setLookupOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('Home');
   const [creating, setCreating] = useState(false);
   const [mode, setMode] = useState<'guided' | 'direct'>();
@@ -170,7 +179,7 @@ export function App() {
       setCreating(false);
       setData(await loadLibrary(data.token));
       setTab('Home');
-      showToast('Book journal created');
+      showToast(t('Book journal created', 'डायरी बन गई', 'दैनंदिनी तयार झाली'));
     } catch (error) {
       setNotice(
         error instanceof Error ? error.message : 'Could not update your library. Please try again.',
@@ -212,7 +221,7 @@ export function App() {
           : prev,
       );
       setEditingBook(undefined);
-      showToast('Book cover updated');
+      showToast(t('Book cover updated', 'कवर बदल गया', 'मुखपृष्ठ बदलले'));
     } catch (error) {
       setNotice(
         error instanceof Error ? error.message : 'Could not update your library. Please try again.',
@@ -223,13 +232,23 @@ export function App() {
   }
 
   async function deleteBook(target: Book) {
-    if (!data || !window.confirm(`Delete “${target.title}” and all its reflections?`)) return;
+    if (
+      !data ||
+      !window.confirm(
+        t(
+          `Delete “${target.title}” and all its reflections?`,
+          `“${target.title}” और इसके सभी विचार हटाएँ?`,
+          `“${target.title}” आणि त्यातील सर्व विचार हटवायचे?`,
+        ),
+      )
+    )
+      return;
     setBusy(true);
     setNotice('');
     try {
       await request(`/books/${target._id}`, data.token, undefined, 'DELETE');
       setData(await loadLibrary(data.token));
-      showToast('Book deleted');
+      showToast(t('Book deleted', 'किताब हटा दी', 'पुस्तक हटवले'));
     } catch (error) {
       setNotice(
         error instanceof Error ? error.message : 'Could not update your library. Please try again.',
@@ -240,7 +259,17 @@ export function App() {
   }
 
   async function deleteEntry(entry: Entry) {
-    if (!data?.book || !window.confirm('Delete this reflection permanently?')) return;
+    if (
+      !data?.book ||
+      !window.confirm(
+        t(
+          'Delete this reflection permanently?',
+          'यह विचार हमेशा के लिए हटाएँ?',
+          'हा विचार कायमचा हटवायचा?',
+        ),
+      )
+    )
+      return;
     try {
       await request(`/books/${data.book._id}/items/${entry._id}`, data.token, undefined, 'DELETE');
     } catch (error) {
@@ -251,7 +280,7 @@ export function App() {
       prev ? { ...prev, entries: prev.entries.filter((e) => e._id !== entry._id) } : prev,
     );
     setSelectedEntry(undefined);
-    showToast('Reflection deleted');
+    showToast(t('Reflection deleted', 'विचार हटा दिया', 'विचार हटवला'));
   }
 
   async function addSuggestedBook(s: BookSuggestion) {
@@ -278,7 +307,9 @@ export function App() {
     return (
       <div className="min-h-screen bg-paper flex flex-col items-center justify-center gap-3">
         <img src="/afterword-icon.png" alt="afterword." className="h-14 w-14 animate-pulse" />
-        <p className="text-muted font-bold">Opening your journal…</p>
+        <p className="text-muted font-bold">
+          {t('Opening your journal…', 'डायरी खुल रही है…', 'दैनंदिनी उघडत आहे…')}
+        </p>
       </div>
     );
   }
@@ -289,9 +320,9 @@ export function App() {
   const showCreate = creating || !book;
   const navItems: { id: Tab; icon: typeof Home }[] = [
     { id: 'Home', icon: Home },
-    { id: 'Library', icon: BookOpen },
     { id: 'Journal', icon: NotebookText },
     { id: 'Recall', icon: History },
+    { id: 'Library', icon: BookOpen },
   ];
 
   return (
@@ -310,7 +341,7 @@ export function App() {
                   aria-current={!creating && tab === id ? 'page' : undefined}
                 >
                   <Icon size={18} />
-                  {id}
+                  {tabNames[id]}
                 </button>
               ))}
             </nav>
@@ -318,6 +349,8 @@ export function App() {
           <div className="flex gap-2 items-center">
             {book && (
               <WordBubble
+                open={lookupOpen}
+                setOpen={setLookupOpen}
                 token={data.token}
                 defaultLanguage={data.reader.language}
                 currentBookId={book?._id}
@@ -340,7 +373,7 @@ export function App() {
               type="button"
               onClick={() => setProfileOpen(true)}
               className="h-11 w-11 rounded-full bg-mist flex items-center justify-center text-forest"
-              aria-label="Account"
+              aria-label={t('Account', 'खाता', 'खाते')}
             >
               <UserRound size={20} />
             </button>
@@ -351,9 +384,15 @@ export function App() {
         {showCreate ? (
           <form onSubmit={createBook} className="new-book animate-rise max-w-xl mx-auto space-y-4">
             <div>
-              <h1 className="text-3xl font-bold text-ink">Start a book journal</h1>
+              <h1 className="text-3xl font-bold text-ink">
+                {t('Start a book journal', 'किताब की डायरी शुरू करें', 'पुस्तकाची दैनंदिनी सुरू करा')}
+              </h1>
               <p className="text-muted mt-1">
-                All you need is a title. You can change the cover anytime.
+                {t(
+                  'All you need is a title. You can change the cover anytime.',
+                  'बस नाम लिखें। कवर कभी भी बदल सकते हैं।',
+                  'फक्त नाव लिहा. मुखपृष्ठ कधीही बदलता येईल.',
+                )}
               </p>
             </div>
 
@@ -363,23 +402,32 @@ export function App() {
               className="cover-preview w-full rounded-[20px] p-5 flex items-center gap-5 text-left hover:bg-white transition"
             >
               <BookCover
-                title={newTitle || 'Your next book'}
+                title={newTitle || t('Your next book', 'आपकी अगली किताब', 'तुमचं पुढचं पुस्तक')}
                 author={newAuthor}
                 cover={newCover}
                 width={72}
               />
               <div className="flex-1 space-y-1.5">
-                <span className="font-bold text-ink block">Book cover</span>
-                <span className="text-xs text-muted block">Choose a design or upload a photo.</span>
+                <span className="font-bold text-ink block">
+                  {t('Book cover', 'किताब का कवर', 'मुखपृष्ठ')}
+                </span>
+                <span className="text-xs text-muted block">
+                  {t(
+                    'Choose a design or upload a photo.',
+                    'डिज़ाइन चुनें या फ़ोटो लगाएँ।',
+                    'रचना निवडा किंवा फोटो वापरा.',
+                  )}
+                </span>
                 <span className="inline-flex items-center gap-1.5 rounded-xl bg-mist px-3 py-1.5 text-xs font-bold text-forest mt-1">
-                  <Palette className="h-3.5 w-3.5" /> Customize cover
+                  <Palette className="h-3.5 w-3.5" />{' '}
+                  {t('Customize cover', 'कवर बदलें', 'मुखपृष्ठ बदला')}
                 </span>
               </div>
             </button>
 
             <div className="space-y-1.5">
               <label className="text-sm font-bold text-ink" htmlFor="title">
-                Book title
+                {t('Book title', 'किताब का नाम', 'पुस्तकाचे नाव')}
               </label>
               <input
                 required
@@ -394,32 +442,41 @@ export function App() {
 
             <div className="space-y-1.5">
               <label className="text-sm font-bold text-ink" htmlFor="author">
-                Author <span className="font-normal text-muted">(optional)</span>
+                {t('Author', 'लेखक', 'लेखक')}{' '}
+                <span className="font-normal text-muted">
+                  {t('(optional)', '(वैकल्पिक)', '(ऐच्छिक)')}
+                </span>
               </label>
               <input
                 id="author"
                 maxLength={200}
                 value={newAuthor}
                 onChange={(e) => setNewAuthor(e.target.value)}
-                placeholder="Author’s name"
+                placeholder={t('Author’s name', 'लेखक का नाम', 'लेखकाचे नाव')}
                 className="w-full h-12 rounded-2xl bg-ivory px-4 text-ink outline-none focus:ring-2 focus:ring-sage"
               />
             </div>
 
-            <p className="text-sm font-bold">Group reflections by</p>
+            <p className="text-sm font-bold">
+              {t('Group reflections by', 'विचार कैसे रखें?', 'विचार कसे मांडायचे?')}
+            </p>
             <div className="grid grid-cols-2 gap-3">
               {(
                 [
                   {
                     id: 'date',
-                    label: 'By date',
-                    desc: 'Follow your reading days',
+                    label: t('By date', 'तारीख के अनुसार', 'तारखेनुसार'),
+                    desc: t(
+                      'Follow your reading days',
+                      'पढ़ने के दिन के हिसाब से',
+                      'वाचनाच्या दिवसानुसार',
+                    ),
                     icon: CalendarDays,
                   },
                   {
                     id: 'chapter',
-                    label: 'By chapter',
-                    desc: 'Follow the book structure',
+                    label: t('By chapter', 'अध्याय के अनुसार', 'प्रकरणानुसार'),
+                    desc: t('Follow the book structure', 'किताब के क्रम में', 'पुस्तकाच्या क्रमानुसार'),
                     icon: List,
                   },
                 ] as const
@@ -451,7 +508,7 @@ export function App() {
                   onClick={() => setCreating(false)}
                   className="h-14 px-6 rounded-2xl bg-mist font-bold text-ink"
                 >
-                  Cancel
+                  {t('Cancel', 'रद्द करें', 'रद्द करा')}
                 </button>
               )}
               <button
@@ -459,12 +516,14 @@ export function App() {
                 disabled={busy || !newTitle.trim()}
                 className="flex-1 h-14 rounded-2xl bg-forest text-ivory font-bold flex items-center justify-center gap-2 disabled:opacity-50"
               >
-                <BookPlus className="h-5 w-5" /> Create journal
+                <BookPlus className="h-5 w-5" />{' '}
+                {t('Create journal', 'डायरी बनाएँ', 'दैनंदिनी तयार करा')}
               </button>
             </div>
           </form>
         ) : tab === 'Home' ? (
           <Dashboard
+            lookup={() => setLookupOpen(true)}
             token={data.token}
             book={book}
             count={data.entries.length}
@@ -526,7 +585,7 @@ export function App() {
                   <Icon className="h-5 w-5" />
                 </span>
                 <span className={`text-[11px] ${active ? 'font-bold text-ink' : 'text-muted'}`}>
-                  {id}
+                  {tabNames[id]}
                 </span>
               </button>
             );
@@ -555,7 +614,7 @@ export function App() {
                   }
                 : prev,
             );
-            showToast('Reflection saved');
+            showToast(t('Reflection saved', 'विचार सहेजा गया', 'विचार जतन केला'));
           }}
         />
       )}
@@ -583,7 +642,7 @@ export function App() {
 
       {pickingNewCover && (
         <CoverEditorModal
-          initialTitle={newTitle || 'Your next book'}
+          initialTitle={newTitle || t('Your next book', 'आपकी अगली किताब', 'तुमचं पुढचं पुस्तक')}
           initialAuthor={newAuthor}
           initialCover={newCover}
           onClose={() => setPickingNewCover(false)}
@@ -611,7 +670,9 @@ export function App() {
           <div className="animate-rise w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-[28px] bg-paper p-6 space-y-4">
             <div className="sticky -top-6 -mx-1 px-1 bg-paper py-2 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <span className="text-xs font-bold tracking-wider text-forest">REFLECTION</span>
+                <span className="text-xs font-bold tracking-wider text-forest">
+                  {t('REFLECTION', 'विचार', 'विचार')}
+                </span>
                 <h2 className="text-2xl font-bold text-ink line-clamp-2">
                   {selectedEntry.chapter || book.title}
                 </h2>
@@ -621,7 +682,7 @@ export function App() {
               </div>
               <button
                 type="button"
-                aria-label="Close reflection"
+                aria-label={t('Close reflection', 'विचार बंद करें', 'विचार बंद करा')}
                 onClick={() => setSelectedEntry(undefined)}
                 className="shrink-0 h-11 w-11 rounded-full bg-mist flex items-center justify-center text-ink"
               >
@@ -630,19 +691,23 @@ export function App() {
             </div>
             {selectedEntry.approved?.note && (
               <div className="rounded-2xl bg-mist p-4 space-y-1">
-                <span className="text-xs font-bold text-forest">My reflection</span>
+                <span className="text-xs font-bold text-forest">
+                  {t('My reflection', 'मेरा विचार', 'माझा विचार')}
+                </span>
                 <p className="prose-text">{selectedEntry.approved.note}</p>
               </div>
             )}
             {selectedEntry.original !== selectedEntry.approved?.note && (
               <div className="rounded-2xl bg-ivory p-4 space-y-1">
-                <span className="text-xs font-bold text-muted">My words</span>
+                <span className="text-xs font-bold text-muted">
+                  {t('My words', 'मेरे शब्द', 'माझे शब्द')}
+                </span>
                 <p className="prose-text">{selectedEntry.original}</p>
               </div>
             )}
             {selectedEntry.passage && (
               <div className="rounded-2xl bg-cream p-4 space-y-1">
-                <span className="text-xs font-bold text-muted">Passage</span>
+                <span className="text-xs font-bold text-muted">{t('Passage', 'अंश', 'उतारा')}</span>
                 <p className="prose-text border-l-2 border-forest pl-3">{selectedEntry.passage}</p>
               </div>
             )}
@@ -651,7 +716,7 @@ export function App() {
               onClick={() => void deleteEntry(selectedEntry)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#F6E2DD] px-4 py-2.5 text-sm font-bold text-clay-deep"
             >
-              <Trash2 className="h-4 w-4" /> Delete reflection
+              <Trash2 className="h-4 w-4" /> {t('Delete reflection', 'विचार हटाएँ', 'विचार हटवा')}
             </button>
           </div>
         </div>
@@ -664,19 +729,20 @@ export function App() {
               <UserRound className="h-8 w-8" />
             </div>
             <p className="font-bold text-ink break-all">{data.reader.email}</p>
+            <AppLanguageButton />
             <button
               type="button"
               onClick={() => void signOut()}
               className="w-full h-12 rounded-2xl bg-forest text-ivory font-bold flex items-center justify-center gap-2"
             >
-              <LogOut className="h-4 w-4" /> Sign out
+              <LogOut className="h-4 w-4" /> {t('Sign out', 'साइन आउट करें', 'बाहेर पडा')}
             </button>
             <button
               type="button"
               onClick={() => setProfileOpen(false)}
               className="w-full h-11 rounded-2xl bg-mist font-bold text-ink"
             >
-              Close
+              {t('Close', 'बंद करें', 'बंद करा')}
             </button>
           </div>
         </div>
@@ -688,7 +754,12 @@ export function App() {
           className="fixed z-[70] top-4 inset-x-4 mx-auto max-w-lg rounded-2xl bg-[#F6E2DD] text-clay-deep px-4 py-2 flex items-center justify-between shadow-lg"
         >
           {notice}
-          <button type="button" className="p-3" aria-label="Dismiss" onClick={() => setNotice('')}>
+          <button
+            type="button"
+            className="p-3"
+            aria-label={t('Dismiss', 'हटाएँ', 'बाजूला ठेवा')}
+            onClick={() => setNotice('')}
+          >
             <X size={20} />
           </button>
         </div>

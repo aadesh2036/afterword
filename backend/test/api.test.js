@@ -746,3 +746,27 @@ test('Connections: private, asynchronous, retryable, validated and removed with 
     .expect(204);
   assert.equal((await read()).cards.length, 0);
 });
+
+test('browser voice notes preserve WAV audio and reject other containers', async (t) => {
+  const auth = await account('browser-voice@example.com', request(createApp()));
+  const key = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = 'mock';
+  t.after(() => {
+    if (key === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = key;
+  });
+  const voice = Buffer.from('RIFF0000WAVEfmt ');
+  const provider = t.mock.method(globalThis, 'fetch', async (_, { body }) => {
+    const file = body.get('file');
+    assert.equal(file.type, 'audio/wav');
+    assert.equal(file.name, 'voice.wav');
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), voice);
+    assert.equal(body.get('language_code'), 'hi-IN');
+    return Response.json({ transcript: 'नमस्ते' });
+  });
+  const send = (bytes) => api.post('/reading/transcribe').set(auth)
+    .field('language', 'hi').attach('file', bytes, 'voice.wav');
+  await send(Buffer.from('RIFF0000WEBP')).expect(400);
+  await send(voice).expect(200, { text: 'नमस्ते' });
+  assert.equal(provider.mock.callCount(), 1);
+});

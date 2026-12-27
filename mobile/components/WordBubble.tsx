@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -33,6 +34,8 @@ function normalizeWordLocal(raw: string) {
 }
 
 export function WordBubble({
+  open,
+  setOpen,
   token,
   defaultLanguage,
   currentBookId,
@@ -44,10 +47,12 @@ export function WordBubble({
   defaultLanguage: Language;
   currentBookId?: string;
   words: WordEntry[];
+  open: boolean;
+  setOpen: (open: boolean) => void;
   onWordSaved: (entry: WordEntry) => void;
   onOpenLibrary: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const { t } = useAppLanguage();
   const [query, setQuery] = useState('');
   const [targetLang, setTargetLang] = useState<Language>(defaultLanguage);
   const [searching, setSearching] = useState(false);
@@ -91,7 +96,11 @@ export function WordBubble({
       });
       setResult(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not find a meaning right now.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not find a meaning right now.', 'अभी अर्थ नहीं मिला।', 'सध्या अर्थ सापडला नाही.'),
+      );
     } finally {
       setSearching(false);
     }
@@ -116,7 +125,11 @@ export function WordBubble({
       setResult({ ...result, savedId: created._id });
       onWordSaved(created);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save word.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t('Could not save word.', 'शब्द सहेजा नहीं गया।', 'शब्द जतन झाला नाही.'),
+      );
     } finally {
       setSaving(false);
     }
@@ -156,7 +169,7 @@ export function WordBubble({
               style={StyleSheet.absoluteFill}
             >
               <Pressable
-                accessibilityLabel="Close word lookup"
+                accessibilityLabel={t('Close word lookup', 'खोज बंद करें', 'शोध बंद करा')}
                 style={{ flex: 1, backgroundColor: '#132F256E' }}
                 onPress={() => setOpen(false)}
               />
@@ -177,14 +190,18 @@ export function WordBubble({
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text accessibilityRole="header" style={styles.sheetTitle}>
-                    Word meaning
+                    {t('Word meaning', 'शब्द का अर्थ', 'शब्दाचा अर्थ')}
                   </Text>
                   <Text style={[ui.small, { fontSize: 12.5 }]}>
-                    Choose the language for your definition.
+                    {t(
+                      'Choose the language for your definition.',
+                      'अर्थ किस भाषा में चाहिए?',
+                      'अर्थ कोणत्या भाषेत हवा?',
+                    )}
                   </Text>
                 </View>
                 <TactilePress
-                  accessibilityLabel="Close word menu"
+                  accessibilityLabel={t('Close word menu', 'मेनू बंद करें', 'मेनू बंद करा')}
                   onPress={() => setOpen(false)}
                   style={styles.closeBtn}
                 >
@@ -206,7 +223,7 @@ export function WordBubble({
                         setQuery(text);
                         setResult(undefined);
                       }}
-                      placeholder="Type a difficult word…"
+                      placeholder={t('Type a difficult word…', 'कठिन शब्द लिखें…', 'कठीण शब्द लिहा…')}
                       returnKeyType="search"
                       autoCorrect={false}
                       maxLength={120}
@@ -215,7 +232,11 @@ export function WordBubble({
                     />
                   </View>
                   <TactilePress
-                    accessibilityLabel="Search word meaning"
+                    accessibilityLabel={t(
+                      'Search word meaning',
+                      'शब्द का अर्थ खोजें',
+                      'शब्दाचा अर्थ शोधा',
+                    )}
                     disabled={searching || !query.trim()}
                     onPress={() => void searchWord()}
                     style={[styles.searchBtn, (!query.trim() || searching) && { opacity: 0.45 }]}
@@ -230,8 +251,11 @@ export function WordBubble({
 
                 {/* Meaning language picker */}
                 <View style={{ gap: 5 }}>
-                  <Text style={[ui.label, { fontSize: 14 }]}>Meaning language</Text>
+                  <Text style={[ui.label, { fontSize: 14 }]}>
+                    {t('Meaning language', 'अर्थ की भाषा', 'अर्थाची भाषा')}
+                  </Text>
                   <LanguagePicker
+                    title={t('Meaning language', 'अर्थ की भाषा', 'अर्थाची भाषा')}
                     page
                     value={targetLang}
                     change={(next) => {
@@ -279,7 +303,9 @@ export function WordBubble({
                           <Sparkles size={12} color="#7E392A" />
                         )}
                         <Text style={[styles.badgeText, !result.cached && { color: '#7E392A' }]}>
-                          {isSaved ? 'In your library' : 'AI definition'}
+                          {isSaved
+                            ? t('In your library', 'सहेजा गया', 'जतन झाला')
+                            : t('AI definition', 'AI का अर्थ', 'AI ने दिलेला अर्थ')}
                         </Text>
                       </View>
                     </View>
@@ -302,7 +328,9 @@ export function WordBubble({
 
                     <TactilePress
                       accessibilityLabel={
-                        isSaved ? 'Already in word library' : 'Save to word library'
+                        isSaved
+                          ? t('Already in word library', 'पहले से सहेजा हुआ है', 'आधीच जतन केला आहे')
+                          : t('Save to word library', 'शब्द सहेजें', 'शब्द जतन करा')
                       }
                       disabled={isSaved || saving}
                       onPress={() => void saveToLibrary()}
@@ -315,10 +343,10 @@ export function WordBubble({
                       )}
                       <Text style={[styles.saveText, isSaved && { color: c.forest }]}>
                         {isSaved
-                          ? `Saved (${languages[result.targetLanguage][0]})`
+                          ? `${t('Saved', 'सहेजा गया', 'जतन केले')} (${languages[result.targetLanguage][0]})`
                           : saving
-                            ? 'Saving…'
-                            : 'Save to word library'}
+                            ? t('Saving…', 'सहेज रहे हैं…', 'जतन होत आहे…')
+                            : t('Save to word library', 'शब्द सहेजें', 'शब्द जतन करा')}
                       </Text>
                     </TactilePress>
                   </Animated.View>
@@ -326,7 +354,11 @@ export function WordBubble({
 
                 {/* Open Difficult Word Library & Flashcards */}
                 <TactilePress
-                  accessibilityLabel="Open difficult word library and flashcards"
+                  accessibilityLabel={t(
+                    'Open difficult word library and flashcards',
+                    'शब्द संग्रह और अभ्यास खोलें',
+                    'शब्दसंग्रह व सराव उघडा',
+                  )}
                   onPress={() => {
                     setOpen(false);
                     onOpenLibrary();
@@ -335,11 +367,17 @@ export function WordBubble({
                 >
                   <Library color={c.forest} size={19} />
                   <View style={{ flex: 1 }}>
-                    <Text style={[ui.label, { fontSize: 15 }]}>Word library</Text>
+                    <Text style={[ui.label, { fontSize: 15 }]}>
+                      {t('Word library', 'शब्द संग्रह', 'शब्दसंग्रह')}
+                    </Text>
                     <Text style={[ui.small, { fontSize: 12 }]}>
                       {words.length
-                        ? `${words.length} saved ${words.length === 1 ? 'word' : 'words'} · Practice with flashcards`
-                        : 'Save words to build your flashcard deck'}
+                        ? `${words.length} ${t('saved · Practice with flashcards', 'शब्द · कार्ड से अभ्यास करें', 'शब्द · कार्डने सराव करा')}`
+                        : t(
+                            'Save words to build your flashcard deck',
+                            'अभ्यास के लिए शब्द सहेजें',
+                            'सरावासाठी शब्द जतन करा',
+                          )}
                     </Text>
                   </View>
                 </TactilePress>

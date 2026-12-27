@@ -1,3 +1,4 @@
+import { AppLanguageProvider } from '../i18n';
 import '../global.css';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
@@ -16,19 +17,21 @@ export default function Layout() {
   if (!loaded) return null;
 
   return (
-    <>
+    <AppLanguageProvider>
       <StatusBar style="dark" />
-      <Stack screenOptions={{
-        contentStyle: { backgroundColor: theme.colors.background },
-        headerStyle: { backgroundColor: theme.colors.background },
-        headerTintColor: theme.colors.primary,
-        headerTitleStyle: { fontFamily: theme.fonts.heading },
-      }}>
+      <Stack
+        screenOptions={{
+          contentStyle: { backgroundColor: theme.colors.background },
+          headerStyle: { backgroundColor: theme.colors.background },
+          headerTintColor: theme.colors.primary,
+          headerTitleStyle: { fontFamily: theme.fonts.heading },
+        }}
+      >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Protected guard={__DEV__}>
           <Stack.Screen name="smoke" options={{ title: 'Device checks' }} />
         </Stack.Protected>
       </Stack>
-    </>
+    </AppLanguageProvider>
   );
 }

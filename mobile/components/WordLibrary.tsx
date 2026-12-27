@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
   Alert,
@@ -44,6 +45,7 @@ export function WordLibrary({
   onClose: () => void;
   onWordsChange: (next: WordEntry[]) => void;
 }) {
+  const { t } = useAppLanguage();
   // Keep this round stable when a rating moves a word to mastered.
   const [deck, setDeck] = useState<WordEntry[]>([]);
   const [mode, setMode] = useState<'list' | 'flashcards'>('list');
@@ -72,9 +74,9 @@ export function WordLibrary({
 
   async function deleteWord(item: WordEntry) {
     Alert.alert('Remove word?', `Remove “${item.word}” from your library?`, [
-      { text: 'Keep', style: 'cancel' },
+      { text: t('Keep', 'रखें', 'ठेवा'), style: 'cancel' },
       {
-        text: 'Remove',
+        text: t('Remove', 'हटाएँ', 'काढा'),
         style: 'destructive',
         onPress: async () => {
           setBusyId(item._id);
@@ -82,7 +84,12 @@ export function WordLibrary({
             await request('/words/' + item._id, token, undefined, 'DELETE');
             onWordsChange(words.filter((w) => w._id !== item._id));
           } catch (err) {
-            Alert.alert('Could not remove', err instanceof Error ? err.message : 'Try again.');
+            Alert.alert(
+              'Could not remove',
+              err instanceof Error
+                ? err.message
+                : t('Try again.', 'फिर कोशिश करें।', 'पुन्हा प्रयत्न करा.'),
+            );
           } finally {
             setBusyId('');
           }
@@ -109,7 +116,10 @@ export function WordLibrary({
         setDeckIndex(deckIndex + 1);
       }
     } catch (err) {
-      Alert.alert('Could not save review', err instanceof Error ? err.message : 'Try again.');
+      Alert.alert(
+        'Could not save review',
+        err instanceof Error ? err.message : t('Try again.', 'फिर कोशिश करें।', 'पुन्हा प्रयत्न करा.'),
+      );
     } finally {
       setBusyId('');
     }
@@ -136,10 +146,11 @@ export function WordLibrary({
           </TactilePress>
           <View style={{ flex: 1 }}>
             <Text accessibilityRole="header" style={styles.headerTitle}>
-              Word library
+              {t('Word library', 'शब्द संग्रह', 'शब्दसंग्रह')}
             </Text>
             <Text style={ui.small}>
-              {words.length} {words.length === 1 ? 'word' : 'words'} · {masteredCount} mastered
+              {words.length} {t(words.length === 1 ? 'word' : 'words', 'शब्द', 'शब्द')} ·{' '}
+              {masteredCount} {t('mastered', 'याद हैं', 'पाठ झाले')}
             </Text>
           </View>
         </View>
@@ -155,7 +166,7 @@ export function WordLibrary({
             >
               <List size={17} color={mode === 'list' ? c.paper : c.ink} />
               <Text style={[styles.segmentText, mode === 'list' && { color: c.paper }]}>
-                Words
+                {t('Words', 'शब्द', 'शब्द')}
               </Text>
             </TactilePress>
             <TactilePress
@@ -166,7 +177,7 @@ export function WordLibrary({
             >
               <Layers size={17} color={mode === 'flashcards' ? c.paper : c.ink} />
               <Text style={[styles.segmentText, mode === 'flashcards' && { color: c.paper }]}>
-                Flashcards
+                {t('Flashcards', 'अभ्यास कार्ड', 'सराव कार्ड')}
               </Text>
             </TactilePress>
           </View>
@@ -182,9 +193,15 @@ export function WordLibrary({
               <View style={styles.emptyIcon}>
                 <BookA color={c.forest} size={30} />
               </View>
-              <Text style={styles.emptyTitle}>Your vocabulary shelf is empty</Text>
+              <Text style={styles.emptyTitle}>
+                {t('Your vocabulary shelf is empty', 'अभी कोई शब्द नहीं है', 'अद्याप शब्द नाहीत')}
+              </Text>
               <Text style={[ui.body, { textAlign: 'center', fontSize: 15.5 }]}>
-                Use the book icon beside your profile to look up and save a word.
+                {t(
+                  'Open Difficult word on Home to look up and save a word.',
+                  'होम पर कठिन शब्द खोलें और शब्द सहेजें।',
+                  'मुख्य पानावर कठीण शब्द उघडा आणि शब्द जतन करा.',
+                )}
               </Text>
             </SectionRise>
           ) : mode === 'list' ? (
@@ -194,7 +211,11 @@ export function WordLibrary({
                 <Field
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Search saved words or meanings"
+                  placeholder={t(
+                    'Search saved words or meanings',
+                    'शब्द या अर्थ खोजें',
+                    'शब्द किंवा अर्थ शोधा',
+                  )}
                   style={{ paddingLeft: 44, paddingRight: query ? 44 : 14, minHeight: 48 }}
                 />
                 <View pointerEvents="none" style={styles.searchIcon}>
@@ -215,9 +236,15 @@ export function WordLibrary({
               <View style={[ui.row, { gap: 7 }]}>
                 {(
                   [
-                    { id: 'all', label: `All (${words.length})` },
-                    { id: 'learning', label: `Learning (${words.length - masteredCount})` },
-                    { id: 'mastered', label: `Mastered (${masteredCount})` },
+                    { id: 'all', label: `${t('All', 'सभी', 'सर्व')} (${words.length})` },
+                    {
+                      id: 'learning',
+                      label: `${t('Learning', 'अभ्यास', 'सराव')} (${words.length - masteredCount})`,
+                    },
+                    {
+                      id: 'mastered',
+                      label: `${t('Mastered', 'याद है', 'पाठ झाले')} (${masteredCount})`,
+                    },
                   ] as const
                 ).map((chip) => {
                   const active = filter === chip.id;
@@ -239,13 +266,20 @@ export function WordLibrary({
 
               {filteredWords.length === 0 ? (
                 <View style={[ui.panel, { alignItems: 'center', paddingVertical: 24 }]}>
-                  <Text style={ui.small}>No words match this filter.</Text>
+                  <Text style={ui.small}>
+                    {t('No words match this filter.', 'कोई शब्द नहीं मिला।', 'शब्द सापडले नाहीत.')}
+                  </Text>
                 </View>
               ) : (
                 filteredWords.map((item, idx) => (
                   <ShelfSlide key={item._id} index={idx}>
                     <View style={styles.wordCard}>
-                      <View style={[ui.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
+                      <View
+                        style={[
+                          ui.row,
+                          { justifyContent: 'space-between', alignItems: 'flex-start' },
+                        ]}
+                      >
                         <View style={{ flex: 1, gap: 4 }}>
                           <View style={[ui.row, { gap: 7, flexWrap: 'wrap' }]}>
                             <Text style={styles.wordTitle}>{item.word}</Text>
@@ -291,7 +325,9 @@ export function WordLibrary({
                           />
                         ))}
                         <Text style={[ui.small, { fontSize: 12, marginLeft: 4 }]}>
-                          {item.stage >= 3 ? 'Mastered' : `Level ${item.stage} of 3`}
+                          {item.stage >= 3
+                            ? t('Mastered', 'याद है', 'पाठ झाले')
+                            : `${t('Level', 'स्तर', 'पातळी')} ${item.stage} / 3`}
                         </Text>
                       </View>
                     </View>
@@ -304,21 +340,27 @@ export function WordLibrary({
               <View style={styles.emptyIcon}>
                 <Sparkles color={c.forest} size={30} />
               </View>
-              <Text style={styles.emptyTitle}>Nice review session</Text>
+              <Text style={styles.emptyTitle}>
+                {t('Nice review session', 'बहुत अच्छा अभ्यास', 'छान सराव झाला')}
+              </Text>
               <Text style={[ui.body, { textAlign: 'center', fontSize: 15.5 }]}>
-                You practiced {deck.length} {deck.length === 1 ? 'word' : 'words'}. Keep adding tricky words as you read!
+                {t('Words practiced', 'शब्द अभ्यास', 'शब्दांचा सराव')} · {deck.length}
               </Text>
               <TactilePress onPress={startDeck} style={styles.primaryBtn}>
                 <RotateCcw color={c.paper} size={18} />
-                <Text style={styles.primaryBtnText}>Review again</Text>
+                <Text style={styles.primaryBtnText}>
+                  {t('Review again', 'फिर दोहराएँ', 'पुन्हा सराव करा')}
+                </Text>
               </TactilePress>
             </SectionRise>
           ) : (
             <View style={{ gap: 14 }}>
               <View style={[ui.row, { justifyContent: 'space-between' }]}>
-                <Text style={ui.label}>Flashcard practice</Text>
+                <Text style={ui.label}>
+                  {t('Flashcard practice', 'कार्ड से अभ्यास', 'कार्डने सराव')}
+                </Text>
                 <Text style={ui.small}>
-                  {deckIndex + 1} of {deck.length}
+                  {deckIndex + 1} / {deck.length}
                 </Text>
               </View>
               <AnimatedMeter
@@ -332,7 +374,15 @@ export function WordLibrary({
                 key={activeCard._id}
                 entering={FadeInDown.duration(240).reduceMotion(ReduceMotion.System)}
               >
-                <Pressable onPress={() => setFlipped(!flipped)} accessibilityRole="button" accessibilityLabel={flipped ? 'Show word' : 'Reveal meaning'}>
+                <Pressable
+                  onPress={() => setFlipped(!flipped)}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    flipped
+                      ? t('Show word', 'शब्द देखें', 'शब्द पाहा')
+                      : t('Reveal meaning', 'अर्थ देखें', 'अर्थ पाहा')
+                  }
+                >
                   <RecallFlipCard
                     revealed={flipped}
                     front={
@@ -345,17 +395,25 @@ export function WordLibrary({
                           )}
                           <View style={styles.langPill}>
                             <Text style={styles.langText}>
-                              → {languages[activeCard.targetLanguage]?.[0] ?? activeCard.targetLanguage}
+                              →{' '}
+                              {languages[activeCard.targetLanguage]?.[0] ??
+                                activeCard.targetLanguage}
                             </Text>
                           </View>
                         </View>
                         <Text style={styles.flashWord}>{activeCard.word}</Text>
-                        <Text style={styles.tapHint}>Tap card to reveal meaning</Text>
+                        <Text style={styles.tapHint}>
+                          {t(
+                            'Tap card to reveal meaning',
+                            'अर्थ के लिए कार्ड छुएँ',
+                            'अर्थ पाहण्यासाठी कार्डवर टॅप करा',
+                          )}
+                        </Text>
                       </View>
                     }
                     back={
                       <View style={styles.cardBack}>
-                        <Text style={styles.backLabel}>MEANING</Text>
+                        <Text style={styles.backLabel}>{t('MEANING', 'अर्थ', 'अर्थ')}</Text>
                         <Text selectable style={styles.flashMeaning}>
                           {activeCard.meaning}
                         </Text>
@@ -386,7 +444,9 @@ export function WordLibrary({
                       style={styles.againBtn}
                     >
                       <RotateCcw color="#903E32" size={18} />
-                      <Text style={[styles.rateText, { color: '#903E32' }]}>Practice again</Text>
+                      <Text style={[styles.rateText, { color: '#903E32' }]}>
+                        {t('Practice again', 'फिर अभ्यास करें', 'पुन्हा सराव करा')}
+                      </Text>
                     </TactilePress>
                   </View>
                   <View style={{ flex: 1 }}>
@@ -396,13 +456,17 @@ export function WordLibrary({
                       style={styles.gotItBtn}
                     >
                       <Check color={c.paper} size={19} strokeWidth={2.5} />
-                      <Text style={[styles.rateText, { color: c.paper }]}>Got it</Text>
+                      <Text style={[styles.rateText, { color: c.paper }]}>
+                        {t('Got it', 'याद है', 'आठवले')}
+                      </Text>
                     </TactilePress>
                   </View>
                 </View>
               ) : (
                 <TactilePress onPress={() => setFlipped(true)} style={styles.primaryBtn}>
-                  <Text style={styles.primaryBtnText}>Reveal meaning</Text>
+                  <Text style={styles.primaryBtnText}>
+                    {t('Reveal meaning', 'अर्थ देखें', 'अर्थ पाहा')}
+                  </Text>
                 </TactilePress>
               )}
 
@@ -416,7 +480,7 @@ export function WordLibrary({
                   style={[styles.pager, deckIndex === 0 && { opacity: 0.4 }]}
                 >
                   <ChevronLeft color={c.ink} size={19} />
-                  <Text style={ui.label}>Prev</Text>
+                  <Text style={ui.label}>{t('Prev', 'पिछला', 'मागे')}</Text>
                 </TactilePress>
                 <TactilePress
                   disabled={deckIndex + 1 >= deck.length}
@@ -426,7 +490,7 @@ export function WordLibrary({
                   }}
                   style={[styles.pager, deckIndex + 1 >= deck.length && { opacity: 0.4 }]}
                 >
-                  <Text style={ui.label}>Skip</Text>
+                  <Text style={ui.label}>{t('Skip', 'छोड़ें', 'वगळा')}</Text>
                   <ChevronRight color={c.ink} size={19} />
                 </TactilePress>
               </View>

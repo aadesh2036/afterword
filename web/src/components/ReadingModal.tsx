@@ -3,22 +3,20 @@ import {
   ArrowLeft,
   BookOpen,
   Check,
-  Crop,
   ChevronDown,
-  ImagePlus,
   Send,
   SlidersHorizontal,
   Square,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import { request, streamDiscussion, type Book, type Entry, type Turn } from '../lib/api';
 import { hasVoice, type Language } from '../lib/languages';
-import { ImageCropModal } from './ImageCropModal';
+import { PassageScanner } from './PassageScanner';
+import { VoiceHold } from './VoiceHold';
+import { playbackNotice } from '../lib/playback';
+import { useAppLanguage } from '../i18n';
 import { LanguageSelect } from './LanguageSelect';
-
-type PageItem = { id: string; blob: Blob; previewUrl: string; original: Blob; cropped: boolean };
 
 export function ReadingModal({
   token,
@@ -41,10 +39,8 @@ export function ReadingModal({
   const [expanded, setExpanded] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const [sourceLang, setSourceLang] = useState<Language>(language);
+  const { t } = useAppLanguage();
   const [lang, setLang] = useState<Language>(language);
-  const [pages, setPages] = useState<PageItem[]>([]);
-  const [cropping, setCropping] = useState<{ id: string; blob: Blob } | null>(null);
   const [passage, setPassage] = useState('');
   const [thought, setThought] = useState('');
   const [turns, setTurns] = useState<(Turn & { language: Language })[]>([]);
@@ -61,14 +57,15 @@ export function ReadingModal({
   const [volume, setVolume] = useState(0.9);
   const [muted, setMuted] = useState(false);
   const [pace, setPace] = useState<1 | 1.1 | 1.25>(1.1);
+  const [holding, setHolding] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [mixerOpen, setMixerOpen] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const threadEndRef = useRef<HTMLDivElement>(null);
 
-  const steps = guided ? ['Passage', 'Discuss', 'Review'] : ['Reflect', 'Review'];
-  const activeStep = step === 'review' ? steps.length - 1 : guided && step === 'discuss' ? 1 : 0;
+  const steps = [t('Reflect', 'मन की बात', 'मनातलं लिहा'), t('Review', 'समीक्षा', 'तपासा')];
+  const activeStep = step === 'review' ? 1 : 0;
+  const scanBack = useRef<(() => void) | null>(null);
   const original = [...turns.map((t) => t.reader), thought.trim()].filter(Boolean).join('\n');
 
   useEffect(() => {
@@ -93,14 +90,16 @@ export function ReadingModal({
   }, [step, error]);
 
   function back() {
-    if (cropping) return setCropping(null);
-    if (busy) return;
+    if (step === 'pages') return scanBack.current?.();
+    if (busy || holding) return;
     setError('');
     audioRef.current?.pause();
     setPlaying(false);
     if (step === 'review') return setStep('discuss');
-    if (guided && step === 'discuss' && !turns.length) return setStep('pages');
-    if ((original || passage || pages.length) && !window.confirm('Discard this unsaved entry?'))
+    if (
+      thought.trim() &&
+      !window.confirm(t('Discard this unsaved entry?', 'यह प्रविष्टि हटाएँ?', 'ही नोंद काढायची?'))
+    )
       return;
     onClose();
   }
@@ -108,55 +107,25 @@ export function ReadingModal({
   useEffect(() => {
     return () => {
       audioRef.current?.pause();
+      audioRef.current = null;
+      window.speechSynthesis?.cancel();
     };
   }, []);
 
-  function addFiles(fileList: FileList | null) {
-    if (!fileList) return;
-    const room = 5 - pages.length;
-    const incoming = Array.from(fileList).slice(0, room);
-    if (!incoming.length) return;
-    const items: PageItem[] = incoming.map((f) => ({
-      id: crypto.randomUUID(),
-      blob: f,
-      original: f,
-      previewUrl: URL.createObjectURL(f),
-      cropped: false,
-    }));
-    setPages((prev) => [...prev, ...items]);
-    if (items.length === 1) {
-      setCropping({ id: items[0].id, blob: items[0].original });
-    }
-  }
-
-  async function extractPages() {
-    if (!pages.length) return;
-    setError('');
-    setBusy('Extracting text from pages…');
-    try {
-      const form = new FormData();
-      form.append('language', sourceLang);
-      pages.forEach((p, idx) => form.append('file', p.blob, `page-${idx}.jpg`));
-      const { text } = await request<{ text: string }>('/reading/parse', token, form);
-      setPassage(text);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not extract text.');
-    } finally {
-      setBusy('');
-    }
-  }
-
-  async function sendTurn(e?: React.FormEvent) {
+  async function sendTurn(e?: React.FormEvent, transcript?: string) {
     e?.preventDefault();
-    const msg = thought.trim();
+    const msg = [thought, transcript].filter(Boolean).join(' ').trim();
     if (!msg || busy) return;
     setError('');
-    if (original.length > 12000) return;
+    if (original.length + (transcript?.length ?? 0) > 12000) {
+      setThought(msg);
+      return;
+    }
     setExpanded(false);
     setPending(msg);
     setThought('');
     setReply('');
-    setBusy('Replying…');
+    setBusy(t('Replying…', 'जवाब दे रहे हैं…', 'उत्तर देत आहोत…'));
     try {
       const { assistant, last } = await streamDiscussion(
         token,
@@ -164,12 +133,14 @@ export function ReadingModal({
           language: lang,
           passage,
           interpretation: msg,
+          voice: !!transcript,
           history: turns.slice(-8).map(({ reader, assistant }) => ({ reader, assistant })),
         },
         (partial) => setReply(partial),
       );
       setTurns((prev) => [...prev, { reader: msg, assistant, language: lang }]);
       setComplete(last);
+      if (transcript && !muted && volume > 0) await speakText(assistant, lang);
     } catch (err) {
       setThought(msg);
       setError(err instanceof Error ? err.message : 'Could not send message.');
@@ -184,7 +155,22 @@ export function ReadingModal({
     if (!hasVoice(speakLang)) return;
     audioRef.current?.pause();
     setError('');
-    setBusy('Preparing audio…');
+    setBusy(t('Preparing audio…', 'आवाज़ तैयार हो रही है…', 'आवाज तयार होत आहे…'));
+    let failed = false;
+    function recover() {
+      if (failed) return;
+      failed = true;
+      setPlaying(false);
+      setComplete(false);
+      const { message, locale } = playbackNotice(speakLang);
+      setError(message);
+      if (!muted && volume > 0 && window.speechSynthesis) {
+        const notice = new SpeechSynthesisUtterance(message);
+        notice.lang = locale;
+        notice.volume = volume;
+        window.speechSynthesis.speak(notice);
+      }
+    }
     try {
       const { audio } = await request<{ audio: string }>('/reading/speak', token, {
         language: speakLang,
@@ -195,32 +181,14 @@ export function ReadingModal({
       el.volume = muted ? 0 : volume;
       el.muted = muted;
       el.onended = () => setPlaying(false);
-      el.onerror = () => setPlaying(false);
+      el.onerror = () => {
+        if (audioRef.current === el) recover();
+      };
       audioRef.current = el;
       setPlaying(true);
       await el.play();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Audio playback unavailable.');
-    } finally {
-      setBusy('');
-    }
-  }
-
-  async function draftReflection() {
-    if (!original) return;
-    setError('');
-    setBusy('Drafting your reflection…');
-    try {
-      const { text } = await request<{ text: string }>('/reading/discuss', token, {
-        action: 'polish',
-        language: lang,
-        passage,
-        interpretation: original,
-      });
-      setNote(text);
-      setStep('review');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not draft reflection.');
+    } catch {
+      recover();
     } finally {
       setBusy('');
     }
@@ -229,7 +197,7 @@ export function ReadingModal({
   async function saveEntry() {
     if (!note.trim() || note.length > 800) return;
     setError('');
-    setBusy('Saving to journal…');
+    setBusy(t('Saving to journal…', 'डायरी में सहेज रहे हैं…', 'डायरीत जतन करत आहोत…'));
     try {
       if (lang !== language) {
         await request('/me', token, { language: lang }, 'PATCH').catch(() => {});
@@ -240,7 +208,6 @@ export function ReadingModal({
         original,
         language: lang,
         chapter: book.organization === 'chapter' ? chapter.trim() : undefined,
-        passage: guided ? passage : undefined,
         approved: { language: lang, note },
       });
       onSaved(entry, lang);
@@ -275,7 +242,11 @@ export function ReadingModal({
           </button>
           <div className="flex-1 min-w-0">
             <h2 id="reading-title" className="text-xl text-ink truncate">
-              {step === 'review' ? 'Make it yours' : guided ? 'Read & understand' : 'Reflect'}
+              {step === 'review'
+                ? t('Make it yours', 'अपने शब्दों में', 'तुमच्या शब्दांत')
+                : guided
+                  ? t('Understand', 'समझें', 'समजून घ्या')
+                  : t('Reflect', 'मन की बात', 'मनातलं लिहा')}
             </h2>
             <p className="text-xs text-muted truncate">{book.title}</p>
           </div>
@@ -355,17 +326,19 @@ export function ReadingModal({
           </div>
         )}
 
-        <ol className="reading-steps">
-          {steps.map((name, index) => (
-            <li
-              key={name}
-              aria-current={index === activeStep ? 'step' : undefined}
-              className={index <= activeStep ? 'reached' : ''}
-            >
-              {name}
-            </li>
-          ))}
-        </ol>
+        {!guided && (
+          <ol className="reading-steps">
+            {steps.map((name, index) => (
+              <li
+                key={name}
+                aria-current={index === activeStep ? 'step' : undefined}
+                className={index <= activeStep ? 'reached' : ''}
+              >
+                {name}
+              </li>
+            ))}
+          </ol>
+        )}
         {/* Body */}
         <div ref={body} className="flex-1 overflow-y-auto px-5 py-5 space-y-4">
           {error && (
@@ -382,117 +355,18 @@ export function ReadingModal({
           )}
 
           {step === 'pages' && (
-            <div className="space-y-4">
-              <h3 className="text-2xl">What are you reading?</h3>
-              <div className="space-y-1.5">
-                <span className="text-sm font-bold text-ink">Page language</span>
-                <LanguageSelect label="Page language" value={sourceLang} onChange={setSourceLang} />
-              </div>
-
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  addFiles(e.target.files);
-                  e.target.value = '';
-                }}
-              />
-
-              {pages.length > 0 && (
-                <div className="flex flex-wrap gap-3">
-                  {pages.map((p, idx) => (
-                    <div key={p.id} className="rounded-2xl bg-ivory p-1.5 flex flex-col gap-1">
-                      <div className="relative w-24 h-28 rounded-xl overflow-hidden bg-cream">
-                        <img
-                          src={p.previewUrl}
-                          alt={`Page ${idx + 1}`}
-                          className="w-full h-full object-cover"
-                        />
-                        {p.cropped && (
-                          <span className="absolute bottom-1 left-1 rounded bg-forest/90 px-1.5 py-0.5 text-[10px] font-bold text-ivory">
-                            Cropped
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between px-1">
-                        <button
-                          type="button"
-                          onClick={() => setCropping({ id: p.id, blob: p.original })}
-                          className="p-1 text-forest hover:bg-mist rounded-lg"
-                          aria-label={`Crop page ${idx + 1}`}
-                        >
-                          <Crop className="h-4 w-4" />
-                        </button>
-                        <span className="text-xs text-muted">{idx + 1}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPages((prev) => prev.filter((item) => item.id !== p.id))
-                          }
-                          className="p-1 text-clay-deep hover:bg-[#F6E2DD] rounded-lg"
-                          aria-label={`Remove page ${idx + 1}`}
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-2">
-                {pages.length < 5 && (
-                  <button
-                    type="button"
-                    onClick={() => fileRef.current?.click()}
-                    className="min-h-16 flex-1 px-4 rounded-2xl border border-dashed border-[#78946d] bg-mist/50 text-forest font-bold text-sm flex items-center justify-center gap-2 hover:bg-mist"
-                  >
-                    <ImagePlus className="h-4 w-4" />{' '}
-                    {pages.length ? 'Add page (' + pages.length + '/5)' : 'Upload up to 5 pages'}
-                  </button>
-                )}
-                {pages.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={!!busy}
-                    onClick={() => void extractPages()}
-                    className="h-12 px-5 rounded-2xl bg-forest text-ivory font-bold text-sm hover:bg-forest-soft disabled:opacity-50"
-                  >
-                    Extract text
-                  </button>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="passage" className="text-sm font-bold text-ink">
-                    {pages.length ? 'Passage text' : 'Or paste a passage'}
-                  </label>
-                  {passage.trim() && (
-                    <button
-                      type="button"
-                      onClick={() => setPassage('')}
-                      className="text-xs font-bold text-forest"
-                    >
-                      Clear ({passage.trim().split(/\s+/).length} words)
-                    </button>
-                  )}
-                </div>
-                <textarea
-                  id="passage"
-                  value={passage}
-                  onChange={(e) => setPassage(e.target.value)}
-                  rows={5}
-                  placeholder="Paste or type the lines you’d like to discuss…"
-                  className="w-full rounded-2xl bg-ivory p-4 text-ink outline-none focus:ring-2 focus:ring-sage"
-                />
-              </div>
-            </div>
+            <PassageScanner
+              token={token}
+              language={language}
+              back={scanBack}
+              close={onClose}
+              start={(text, choice) => {
+                setPassage(text);
+                setLang(choice);
+                setStep('discuss');
+              }}
+            />
           )}
-
           {step === 'discuss' && guided && (
             <div className="space-y-4">
               <LanguageSelect value={lang} onChange={setLang} showVoiceHint />
@@ -504,7 +378,7 @@ export function ReadingModal({
                 className="block w-full text-left rounded-2xl bg-cream p-4 space-y-2"
               >
                 <span className="flex items-center gap-2 text-sm font-bold text-forest">
-                  <BookOpen size={17} /> Your passage
+                  <BookOpen size={17} /> {t('Your passage', 'आपका अंश', 'तुमचा उतारा')}
                   <ChevronDown size={18} className={expanded ? 'ml-auto rotate-180' : 'ml-auto'} />
                 </span>
                 <span className={expanded ? 'prose-text block' : 'prose-text line-clamp-2'}>
@@ -514,22 +388,33 @@ export function ReadingModal({
 
               <div className="space-y-3">
                 <div className="max-w-[88%] rounded-[20px] rounded-tl-[5px] bg-ivory p-4">
-                  <p className="text-xs text-muted mb-1">Pip · Reading companion</p>
-                  <p className="text-ink">What does this passage mean to you?</p>
+                  <p className="text-xs text-muted mb-1">
+                    {t('Pip · Reading companion', 'पिप · पठन साथी', 'पिप · वाचन सोबती')}
+                  </p>
+                  <p className="text-ink">
+                    {lang === 'hi'
+                      ? 'मैं क्या समझाऊँ?'
+                      : lang === 'mr'
+                        ? 'मी काय समजावून सांगू?'
+                        : 'What would you like me to explain?'}
+                  </p>
                 </div>
 
                 {turns.map((turn, idx) => (
                   <div key={idx} className="space-y-3">
                     <div className="ml-auto max-w-[86%] rounded-[20px] rounded-tr-[5px] bg-forest p-4 text-ivory">
-                      <p className="text-xs text-mist mb-1">You</p>
+                      <p className="text-xs text-mist mb-1">{t('You', 'आप', 'तुम्ही')}</p>
                       <p>{turn.reader}</p>
                     </div>
                     <div className="max-w-[88%] rounded-[20px] rounded-tl-[5px] bg-ivory p-4">
                       <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="text-xs text-muted">Pip · Reading companion</span>
+                        <span className="text-xs text-muted">
+                          {t('Pip · Reading companion', 'पिप · पठन साथी', 'पिप · वाचन सोबती')}
+                        </span>
                         {hasVoice(turn.language) && (
                           <button
                             type="button"
+                            disabled={holding || !!busy}
                             onClick={() => void speakText(turn.assistant, turn.language)}
                             className="p-1.5 rounded-lg bg-mist text-forest hover:bg-sage/60"
                             aria-label="Play reply"
@@ -546,11 +431,13 @@ export function ReadingModal({
                 {pending && (
                   <>
                     <div className="ml-auto max-w-[86%] rounded-[20px] rounded-tr-[5px] bg-forest p-4 text-ivory">
-                      <p className="text-xs text-mist mb-1">You</p>
+                      <p className="text-xs text-mist mb-1">{t('You', 'आप', 'तुम्ही')}</p>
                       <p>{pending}</p>
                     </div>
                     <div className="max-w-[88%] rounded-[20px] rounded-tl-[5px] bg-ivory p-4">
-                      <p className="text-xs text-muted mb-1">Pip · Reading companion</p>
+                      <p className="text-xs text-muted mb-1">
+                        {t('Pip · Reading companion', 'पिप · पठन साथी', 'पिप · वाचन सोबती')}
+                      </p>
                       {reply ? (
                         <p className="text-ink">{reply}</p>
                       ) : (
@@ -576,14 +463,20 @@ export function ReadingModal({
             <div className="space-y-4">
               <LanguageSelect value={lang} onChange={setLang} />
               <div className="py-1">
-                <h3 className="text-xl font-bold text-ink">What stayed with you?</h3>
+                <h3 className="text-xl font-bold text-ink">
+                  {t('What stayed with you?', 'आपको क्या याद रह गया?', 'तुमच्या मनात काय राहिलं?')}
+                </h3>
               </div>
               <textarea
                 aria-label="My thoughts"
                 value={thought}
                 onChange={(e) => setThought(e.target.value)}
                 rows={7}
-                placeholder="Write freely in your own words…"
+                placeholder={t(
+                  'Write freely in your own words…',
+                  'अपने शब्दों में लिखें…',
+                  'तुमच्या शब्दांत लिहा…',
+                )}
                 className="w-full rounded-2xl bg-ivory p-4 text-ink outline-none focus:ring-2 focus:ring-sage"
               />
             </div>
@@ -592,18 +485,30 @@ export function ReadingModal({
           {step === 'review' && (
             <div className="space-y-4">
               <div>
-                <h3 className="text-2xl">Keep what matters</h3>
+                <h3 className="text-2xl">
+                  {t('Keep what matters', 'ज़रूरी बातें सहेजें', 'महत्त्वाचे ते जतन करा')}
+                </h3>
                 <p className="mt-1 text-muted text-sm">
-                  Edit your reflection before saving. Your original words will stay with it.
+                  {t(
+                    'Edit your reflection before saving. Your original words will stay with it.',
+                    'सहेजने से पहले बदलाव करें। मूल शब्द साथ रहेंगे।',
+                    'जतन करण्याआधी नोंद तपासा. मूळ शब्दही जतन होतील.',
+                  )}
                 </p>
               </div>
               {book.organization === 'chapter' && (
                 <div className="space-y-1.5">
-                  <label className="text-sm font-bold text-ink">Chapter</label>
+                  <label className="text-sm font-bold text-ink">
+                    {t('Chapter', 'अध्याय', 'प्रकरण')}
+                  </label>
                   <input
                     value={chapter}
                     onChange={(e) => setChapter(e.target.value)}
-                    placeholder="Chapter name or number"
+                    placeholder={t(
+                      'Chapter name or number',
+                      'अध्याय का नाम या क्रमांक',
+                      'प्रकरणाचे नाव किंवा क्रमांक',
+                    )}
                     className="w-full h-12 rounded-2xl bg-ivory px-4 text-ink outline-none focus:ring-2 focus:ring-sage"
                   />
                   {chapters.length > 0 && (
@@ -625,7 +530,7 @@ export function ReadingModal({
                 </div>
               )}
               <textarea
-                aria-label="My reflection"
+                aria-label={t('My reflection', 'मेरा चिंतन', 'माझे चिंतन')}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 rows={6}
@@ -646,7 +551,9 @@ export function ReadingModal({
                 </p>
               </div>
               <div className="rounded-2xl bg-cream p-4 space-y-1">
-                <span className="text-xs font-bold text-forest">MY ORIGINAL WORDS</span>
+                <span className="text-xs font-bold text-forest">
+                  {t('MY ORIGINAL WORDS', 'मेरे मूल शब्द', 'माझे मूळ शब्द')}
+                </span>
                 <p className="prose-text">{original}</p>
               </div>
             </div>
@@ -654,141 +561,124 @@ export function ReadingModal({
         </div>
 
         {/* Footer composer / actions */}
-        <div className="px-5 py-4 bg-paper border-t border-cream">
-          {step === 'pages' && passage.length > 20000 && (
-            <p role="alert" className="text-clay mb-2">
-              Shorten your passage to 20,000 characters.
-            </p>
-          )}
-          {step === 'discuss' && original.length > 12000 && (
-            <p role="alert" className="text-clay mb-2">
-              Shorten your thoughts to 12,000 characters.
-            </p>
-          )}
-          {step === 'pages' && (
-            <button
-              type="button"
-              disabled={!passage.trim() || passage.length > 20000 || !!busy}
-              onClick={() => setStep('discuss')}
-              className="w-full h-14 rounded-2xl bg-forest text-ivory font-bold text-base disabled:opacity-45 hover:bg-forest-soft"
-            >
-              Use this passage
-            </button>
-          )}
+        {step !== 'pages' && (
+          <div className="px-5 py-4 bg-paper border-t border-cream">
+            {step === 'discuss' && original.length > 12000 && (
+              <p role="alert" className="text-clay mb-2">
+                Shorten your thoughts to 12,000 characters.
+              </p>
+            )}
+            {step === 'discuss' && guided && (
+              <div className="space-y-2.5">
+                {complete && (
+                  <button
+                    type="button"
+                    onClick={() => setComplete(false)}
+                    className="w-full font-bold min-h-11 hover:underline"
+                  >
+                    {t('Keep discussing', 'चर्चा जारी रखें', 'चर्चा चालू ठेवा')}
+                  </button>
+                )}
+                {!complete && (
+                  <form onSubmit={sendTurn} className="flex flex-wrap gap-2">
+                    {!turns.length && !holding && !thought && !busy && (
+                      <p className="w-full text-sm text-muted">
+                        {t(
+                          'Hold the mic to speak, or type a message.',
+                          'माइक दबाकर बोलें या लिखें।',
+                          'माइक दाबून बोला किंवा लिहा.',
+                        )}
+                      </p>
+                    )}
+                    <input
+                      readOnly={!!pending || holding}
+                      value={thought}
+                      onChange={(e) => setThought(e.target.value)}
+                      placeholder={t(
+                        'Ask about this passage…',
+                        'अपना सवाल लिखें…',
+                        'तुमचा प्रश्न लिहा…',
+                      )}
+                      className="min-w-0 flex-1 h-12 rounded-2xl bg-ivory px-4 text-ink outline-none focus:ring-2 focus:ring-sage"
+                    />
+                    <VoiceHold
+                      token={token}
+                      language={lang}
+                      disabled={!!busy}
+                      onActive={(active) => {
+                        setHolding(active);
+                        if (active) {
+                          audioRef.current?.pause();
+                          audioRef.current = null;
+                          setPlaying(false);
+                          window.speechSynthesis?.cancel();
+                        }
+                      }}
+                      onText={(text) => void sendTurn(undefined, text)}
+                    />
+                    <button
+                      type="submit"
+                      disabled={holding || !thought.trim() || original.length > 12000 || !!busy}
+                      className="h-12 w-12 rounded-2xl bg-forest text-ivory flex items-center justify-center disabled:opacity-45"
+                      aria-label="Send message"
+                    >
+                      <Send className="h-5 w-5" />
+                    </button>
+                  </form>
+                )}
+                {complete && (
+                  <button
+                    className="min-h-12 rounded-2xl bg-forest text-ivory font-bold w-full"
+                    onClick={onClose}
+                  >
+                    {t('Done', 'हो गया', 'झाले')}
+                  </button>
+                )}
+              </div>
+            )}
 
-          {step === 'discuss' && guided && (
-            <div className="space-y-2.5">
-              {complete && (
+            {step === 'discuss' && !guided && (
+              <button
+                type="button"
+                disabled={!thought.trim() || original.length > 12000 || !!busy}
+                onClick={() => {
+                  setNote(thought.trim());
+                  setStep('review');
+                }}
+                className="w-full h-14 rounded-2xl bg-forest text-ivory font-bold disabled:opacity-45"
+              >
+                {t('Review my entry', 'मेरी प्रविष्टि देखें', 'माझी नोंद तपासा')}
+              </button>
+            )}
+
+            {step === 'review' && (
+              <div className="flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setComplete(false)}
-                  className="w-full font-bold min-h-11 hover:underline"
+                  onClick={() => setStep('discuss')}
+                  className="h-14 px-5 rounded-2xl bg-mist text-ink font-bold"
                 >
-                  Keep discussing
+                  {t('Back', 'वापस', 'मागे')}
                 </button>
-              )}
-              {!complete && (
-                <form onSubmit={sendTurn} className="flex gap-2">
-                  <input
-                    readOnly={!!pending}
-                    value={thought}
-                    onChange={(e) => setThought(e.target.value)}
-                    placeholder="Share your thoughts…"
-                    className="flex-1 h-12 rounded-2xl bg-ivory px-4 text-ink outline-none focus:ring-2 focus:ring-sage"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!thought.trim() || original.length > 12000 || !!busy}
-                    className="h-12 w-12 rounded-2xl bg-forest text-ivory flex items-center justify-center disabled:opacity-45"
-                    aria-label="Send message"
-                  >
-                    <Send className="h-5 w-5" />
-                  </button>
-                </form>
-              )}
-              {original && original.length <= 12000 && !busy && (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    disabled={!!busy}
-                    onClick={() => void draftReflection()}
-                    className="flex-1 h-11 rounded-2xl bg-forest text-ivory font-bold text-sm disabled:opacity-45"
-                  >
-                    {complete ? 'Draft reflection' : 'Finish early & draft'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNote(original);
-                      setStep('review');
-                    }}
-                    className="h-11 px-4 rounded-2xl bg-mist text-forest font-bold text-sm"
-                  >
-                    Use my words
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {step === 'discuss' && !guided && (
-            <button
-              type="button"
-              disabled={!thought.trim() || original.length > 12000 || !!busy}
-              onClick={() => {
-                setNote(thought.trim());
-                setStep('review');
-              }}
-              className="w-full h-14 rounded-2xl bg-forest text-ivory font-bold disabled:opacity-45"
-            >
-              Review my entry
-            </button>
-          )}
-
-          {step === 'review' && (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setStep('discuss')}
-                className="h-14 px-5 rounded-2xl bg-mist text-ink font-bold"
-              >
-                Back
-              </button>
-              <button
-                type="button"
-                disabled={
-                  !!busy ||
-                  !note.trim() ||
-                  note.length > 800 ||
-                  (book.organization === 'chapter' && !chapter.trim())
-                }
-                onClick={() => void saveEntry()}
-                className="flex-1 h-14 rounded-2xl bg-forest text-ivory font-bold flex items-center justify-center gap-2 disabled:opacity-45"
-              >
-                <Check className="h-5 w-5" /> Save to journal
-              </button>
-            </div>
-          )}
-        </div>
+                <button
+                  type="button"
+                  disabled={
+                    !!busy ||
+                    !note.trim() ||
+                    note.length > 800 ||
+                    (book.organization === 'chapter' && !chapter.trim())
+                  }
+                  onClick={() => void saveEntry()}
+                  className="flex-1 h-14 rounded-2xl bg-forest text-ivory font-bold flex items-center justify-center gap-2 disabled:opacity-45"
+                >
+                  <Check className="h-5 w-5" />{' '}
+                  {t('Save to journal', 'डायरी में सहेजें', 'डायरीत जतन करा')}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
-
-      {cropping && (
-        <ImageCropModal
-          file={cropping.blob}
-          title="Crop page for extraction"
-          onCancel={() => setCropping(null)}
-          onApply={(blob, dataUrl) => {
-            setPages((prev) =>
-              prev.map((item) =>
-                item.id === cropping.id
-                  ? { ...item, blob, previewUrl: dataUrl, cropped: true }
-                  : item,
-              ),
-            );
-            setCropping(null);
-          }}
-        />
-      )}
     </dialog>
   );
 }

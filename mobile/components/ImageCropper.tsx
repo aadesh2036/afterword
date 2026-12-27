@@ -19,26 +19,7 @@ import { TactilePress } from './Motion';
 
 type Rect = { x: number; y: number; width: number; height: number };
 type Size = { width: number; height: number };
-type Handle =
-  | 'move'
-  | 'tl'
-  | 'tr'
-  | 'bl'
-  | 'br'
-  | 'top'
-  | 'bottom'
-  | 'left'
-  | 'right'
-  | null;
-
-type Preset = { id: string; label: string; ratio?: number };
-
-const PAGE_PRESETS: Preset[] = [
-  { id: 'free', label: 'Free' },
-  { id: 'page', label: 'Page 3:4', ratio: 3 / 4 },
-  { id: 'strip', label: 'Lines 16:9', ratio: 16 / 9 },
-  { id: 'square', label: 'Square', ratio: 1 },
-];
+type Handle = 'move' | 'tl' | 'tr' | 'bl' | 'br' | 'top' | 'bottom' | 'left' | 'right' | null;
 
 const MIN_SIZE = 56;
 const HANDLE_RADIUS = 30;
@@ -121,6 +102,7 @@ function hitTest(px: number, py: number, rect: Rect, locked: boolean): Handle {
 
 export function ImageCropper({
   uri,
+  size,
   title = 'Crop passage',
   subtitle = 'Drag corners to focus on the text you want to read.',
   lockedRatio,
@@ -128,11 +110,11 @@ export function ImageCropper({
   compress = 0.84,
   applyLabel = 'Use crop',
   skipLabel,
-  onSkip,
   onCancel,
   onApply,
 }: {
   uri: string;
+  size?: Size;
   title?: string;
   subtitle?: string;
   lockedRatio?: number;
@@ -140,21 +122,18 @@ export function ImageCropper({
   compress?: number;
   applyLabel?: string;
   skipLabel?: string;
-  onSkip?: () => void;
   onCancel: () => void;
   onApply: (croppedUri: string, size: Size) => void;
 }) {
   const [sourceUri, setSourceUri] = useState(uri);
-  const [natural, setNatural] = useState<Size>({ width: 0, height: 0 });
+  const [natural, setNatural] = useState<Size>(size ?? { width: 0, height: 0 });
   const [container, setContainer] = useState<Size>({ width: 0, height: 0 });
-  const [preset, setPreset] = useState<string>(lockedRatio ? 'locked' : 'free');
   const [rect, setRect] = useState<Rect>({ x: 0, y: 0, width: 0, height: 0 });
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState('');
   const [rotationCount, setRotationCount] = useState(0);
 
-  const activeRatio = lockedRatio ?? PAGE_PRESETS.find((p) => p.id === preset)?.ratio;
-
+  const activeRatio = lockedRatio;
   const frame = useMemo(() => fitContain(container, natural), [container, natural]);
 
   const dragRef = useRef<{
@@ -169,18 +148,18 @@ export function ImageCropper({
     originPageY: 0,
   });
 
+  // Captured images already have dimensions. Do not decode them twice before drawing.
+  const layout = useRef(container);
   useEffect(() => {
+    if (natural.width && natural.height) return;
     let alive = true;
     Image.getSize(
       sourceUri,
       (width, height) => {
         if (!alive) return;
-        const size = { width, height };
-        setNatural(size);
-        const fitted = fitContain(container, size);
-        if (fitted.width > 0 && fitted.height > 0) {
-          setRect(initialCropForRatio(fitted, activeRatio));
-        }
+        const dimensions = { width, height };
+        setNatural(dimensions);
+        setRect(initialCropForRatio(fitContain(layout.current, dimensions), activeRatio));
       },
       () => {
         if (alive) Alert.alert('Image unavailable', 'Choose another photo and try again.');
@@ -189,15 +168,14 @@ export function ImageCropper({
     return () => {
       alive = false;
     };
-    // Only refetch dimensions when sourceUri changes; layout/preset handlers update rect directly.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sourceUri]);
+  }, [sourceUri, natural.width, natural.height, activeRatio]);
 
   const onStageLayout = useCallback(
     (event: LayoutChangeEvent) => {
       const { width, height } = event.nativeEvent.layout;
       if (Math.abs(container.width - width) < 1 && Math.abs(container.height - height) < 1) return;
       const nextContainer = { width, height };
+      layout.current = nextContainer;
       setContainer(nextContainer);
       if (natural.width > 0 && natural.height > 0) {
         const fitted = fitContain(nextContainer, natural);
@@ -206,14 +184,6 @@ export function ImageCropper({
     },
     [activeRatio, container.height, container.width, natural],
   );
-
-  function selectPreset(id: string) {
-    setPreset(id);
-    const ratio = lockedRatio ?? PAGE_PRESETS.find((p) => p.id === id)?.ratio;
-    if (frame.width > 0 && frame.height > 0) {
-      setRect(initialCropForRatio(frame, ratio));
-    }
-  }
 
   function handleGrant(event: GestureResponderEvent) {
     const { locationX, locationY, pageX, pageY } = event.nativeEvent;
@@ -301,6 +271,7 @@ export function ImageCropper({
       ctx.release();
       setSourceUri(saved.uri);
       setNatural(nextSize);
+      setRect(initialCropForRatio(fitContain(layout.current, nextSize), activeRatio));
       setRotationCount((count) => (count + 1) % 4);
     } catch {
       Alert.alert('Could not rotate', 'Try again or choose a different photo.');
@@ -318,16 +289,17 @@ export function ImageCropper({
     }
   }
 
-  async function applyCrop() {
+  async function applyCrop(full = false) {
     if (busy || !natural.width || !frame.width) return;
     setBusy('Applying crop…');
     try {
+      const bounds = full ? frame : rect;
       const scaleX = natural.width / frame.width;
       const scaleY = natural.height / frame.height;
-      const originX = clamp(Math.round((rect.x - frame.x) * scaleX), 0, natural.width - 1);
-      const originY = clamp(Math.round((rect.y - frame.y) * scaleY), 0, natural.height - 1);
-      const cropW = clamp(Math.round(rect.width * scaleX), 1, natural.width - originX);
-      const cropH = clamp(Math.round(rect.height * scaleY), 1, natural.height - originY);
+      const originX = clamp(Math.round((bounds.x - frame.x) * scaleX), 0, natural.width - 1);
+      const originY = clamp(Math.round((bounds.y - frame.y) * scaleY), 0, natural.height - 1);
+      const cropW = clamp(Math.round(bounds.width * scaleX), 1, natural.width - originX);
+      const cropH = clamp(Math.round(bounds.height * scaleY), 1, natural.height - originY);
 
       const ctx = ImageManipulator.manipulate(sourceUri);
       ctx.crop({ originX, originY, width: cropW, height: cropH });
@@ -355,207 +327,166 @@ export function ImageCropper({
   const percentH = frame.height ? Math.round((rect.height / frame.height) * 100) : 100;
   const ready = frame.width > 0 && rect.width > 0;
 
-  return (
-    <Modal visible animationType="slide" onRequestClose={onCancel} statusBarTranslucent>
-      <SafeAreaView style={styles.root}>
-        {/* Header */}
-        <View style={styles.header}>
-          <TactilePress
-            accessibilityLabel="Cancel crop"
-            onPress={onCancel}
-            style={styles.iconBtn}
-          >
-            <X color="#F1EFE6" size={22} />
-          </TactilePress>
-          <View style={{ flex: 1, gap: 1 }}>
-            <Text style={styles.title} numberOfLines={1}>
-              {title}
-            </Text>
-            <Text style={styles.subtitle} numberOfLines={1}>
-              {subtitle}
-            </Text>
-          </View>
-          <View style={styles.percentPill}>
-            <Crop color="#B3C7A4" size={13} />
-            <Text style={styles.percentText}>
-              {percentW}%×{percentH}%
-            </Text>
-          </View>
+  const content = (
+    <SafeAreaView style={styles.root}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TactilePress accessibilityLabel="Cancel crop" onPress={onCancel} style={styles.iconBtn}>
+          <X color="#F1EFE6" size={22} />
+        </TactilePress>
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {subtitle}
+          </Text>
         </View>
+        <View style={styles.percentPill}>
+          <Crop color="#B3C7A4" size={13} />
+          <Text style={styles.percentText}>
+            {percentW}%×{percentH}%
+          </Text>
+        </View>
+      </View>
 
-        {/* Interactive crop stage */}
-        <View
-          style={styles.stage}
-          onLayout={onStageLayout}
-          onStartShouldSetResponder={() => true}
-          onMoveShouldSetResponder={() => true}
-          onResponderGrant={handleGrant}
-          onResponderMove={handleMove}
-          onResponderRelease={handleRelease}
-          onResponderTerminate={handleRelease}
-        >
-          {ready && (
-            <>
-              <Image
-                source={{ uri: sourceUri }}
-                resizeMode="stretch"
-                style={{
-                  position: 'absolute',
+      {/* Interactive crop stage */}
+      <View
+        style={styles.stage}
+        onLayout={onStageLayout}
+        onStartShouldSetResponder={() => true}
+        onMoveShouldSetResponder={() => true}
+        onResponderGrant={handleGrant}
+        onResponderMove={handleMove}
+        onResponderRelease={handleRelease}
+        onResponderTerminate={handleRelease}
+      >
+        {ready && (
+          <>
+            <Image
+              source={{ uri: sourceUri }}
+              pointerEvents="none"
+              fadeDuration={0}
+              resizeMode="stretch"
+              style={{
+                position: 'absolute',
+                left: frame.x,
+                top: frame.y,
+                width: frame.width,
+                height: frame.height,
+              }}
+            />
+
+            {/* 4-region translucent mask around active crop box */}
+            <View
+              pointerEvents="none"
+              style={[
+                styles.mask,
+                {
                   left: frame.x,
                   top: frame.y,
                   width: frame.width,
-                  height: frame.height,
-                }}
-              />
+                  height: Math.max(0, rect.y - frame.y),
+                },
+              ]}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.mask,
+                {
+                  left: frame.x,
+                  top: rect.y + rect.height,
+                  width: frame.width,
+                  height: Math.max(0, frame.y + frame.height - (rect.y + rect.height)),
+                },
+              ]}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.mask,
+                {
+                  left: frame.x,
+                  top: rect.y,
+                  width: Math.max(0, rect.x - frame.x),
+                  height: rect.height,
+                },
+              ]}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.mask,
+                {
+                  left: rect.x + rect.width,
+                  top: rect.y,
+                  width: Math.max(0, frame.x + frame.width - (rect.x + rect.width)),
+                  height: rect.height,
+                },
+              ]}
+            />
 
-              {/* 4-region translucent mask around active crop box */}
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.mask,
-                  {
-                    left: frame.x,
-                    top: frame.y,
-                    width: frame.width,
-                    height: Math.max(0, rect.y - frame.y),
-                  },
-                ]}
-              />
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.mask,
-                  {
-                    left: frame.x,
-                    top: rect.y + rect.height,
-                    width: frame.width,
-                    height: Math.max(0, frame.y + frame.height - (rect.y + rect.height)),
-                  },
-                ]}
-              />
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.mask,
-                  {
-                    left: frame.x,
-                    top: rect.y,
-                    width: Math.max(0, rect.x - frame.x),
-                    height: rect.height,
-                  },
-                ]}
-              />
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.mask,
-                  {
-                    left: rect.x + rect.width,
-                    top: rect.y,
-                    width: Math.max(0, frame.x + frame.width - (rect.x + rect.width)),
-                    height: rect.height,
-                  },
-                ]}
-              />
-
-              {/* Active crop border + rule-of-thirds grid + corner brackets */}
-              <View
-                pointerEvents="none"
-                style={[
-                  styles.cropFrame,
-                  {
-                    left: rect.x,
-                    top: rect.y,
-                    width: rect.width,
-                    height: rect.height,
-                    borderColor: dragging ? '#F1EFE6' : '#DCE5D1CC',
-                  },
-                ]}
-              >
-                {/* Rule-of-thirds guide lines */}
-                <View
-                  style={[
-                    styles.gridLineV,
-                    { left: '33.33%', opacity: dragging ? 0.55 : 0.22 },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.gridLineV,
-                    { left: '66.66%', opacity: dragging ? 0.55 : 0.22 },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.gridLineH,
-                    { top: '33.33%', opacity: dragging ? 0.55 : 0.22 },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.gridLineH,
-                    { top: '66.66%', opacity: dragging ? 0.55 : 0.22 },
-                  ]}
-                />
-
-                {/* Corner L-brackets */}
-                <View style={[styles.corner, styles.cornerTL]} />
-                <View style={[styles.corner, styles.cornerTR]} />
-                <View style={[styles.corner, styles.cornerBL]} />
-                <View style={[styles.corner, styles.cornerBR]} />
-
-                {/* Mid-edge bars for free cropping */}
-                {!activeRatio && (
-                  <>
-                    <View style={[styles.edgeH, { top: -2, alignSelf: 'center' }]} />
-                    <View style={[styles.edgeH, { bottom: -2, alignSelf: 'center' }]} />
-                    <View style={[styles.edgeV, { left: -2, top: rect.height / 2 - 12 }]} />
-                    <View style={[styles.edgeV, { right: -2, top: rect.height / 2 - 12 }]} />
-                  </>
-                )}
-              </View>
-            </>
-          )}
-
-          {(!ready || !!busy) && (
-            <Animated.View
-              entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
-              style={styles.busyOverlay}
+            {/* Active crop border + rule-of-thirds grid + corner brackets */}
+            <View
+              pointerEvents="none"
+              style={[
+                styles.cropFrame,
+                {
+                  left: rect.x,
+                  top: rect.y,
+                  width: rect.width,
+                  height: rect.height,
+                  borderColor: dragging ? '#F1EFE6' : '#DCE5D1CC',
+                },
+              ]}
             >
-              <ActivityIndicator color="#DCE5D1" size="large" />
-              <Text style={styles.busyText}>{busy || 'Preparing photo…'}</Text>
-            </Animated.View>
-          )}
-        </View>
+              {/* Rule-of-thirds guide lines */}
+              <View
+                style={[styles.gridLineV, { left: '33.33%', opacity: dragging ? 0.55 : 0.22 }]}
+              />
+              <View
+                style={[styles.gridLineV, { left: '66.66%', opacity: dragging ? 0.55 : 0.22 }]}
+              />
+              <View
+                style={[styles.gridLineH, { top: '33.33%', opacity: dragging ? 0.55 : 0.22 }]}
+              />
+              <View
+                style={[styles.gridLineH, { top: '66.66%', opacity: dragging ? 0.55 : 0.22 }]}
+              />
 
-        {/* Aspect ratio presets & quick transforms */}
-        <View style={styles.toolbar}>
-          {!lockedRatio && (
-            <View style={styles.presetRow}>
-              {PAGE_PRESETS.map((item) => {
-                const selected = preset === item.id;
-                return (
-                  <TactilePress
-                    key={item.id}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: selected }}
-                    onPress={() => selectPreset(item.id)}
-                    style={[styles.presetChip, selected && styles.presetChipActive]}
-                  >
-                    <Text
-                      style={[
-                        styles.presetText,
-                        selected && { color: '#132F25' },
-                      ]}
-                    >
-                      {item.label}
-                    </Text>
-                  </TactilePress>
-                );
-              })}
+              {/* Corner L-brackets */}
+              <View style={[styles.corner, styles.cornerTL]} />
+              <View style={[styles.corner, styles.cornerTR]} />
+              <View style={[styles.corner, styles.cornerBL]} />
+              <View style={[styles.corner, styles.cornerBR]} />
+
+              {/* Mid-edge bars for free cropping */}
+              {!activeRatio && (
+                <>
+                  <View style={[styles.edgeH, { top: -2, alignSelf: 'center' }]} />
+                  <View style={[styles.edgeH, { bottom: -2, alignSelf: 'center' }]} />
+                  <View style={[styles.edgeV, { left: -2, top: rect.height / 2 - 12 }]} />
+                  <View style={[styles.edgeV, { right: -2, top: rect.height / 2 - 12 }]} />
+                </>
+              )}
             </View>
-          )}
+          </>
+        )}
 
+        {(!ready || !!busy) && (
+          <Animated.View
+            entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
+            style={styles.busyOverlay}
+          >
+            <ActivityIndicator color="#DCE5D1" size="large" />
+            <Text style={styles.busyText}>{busy || 'Preparing photo…'}</Text>
+          </Animated.View>
+        )}
+      </View>
+
+      <View style={styles.toolbar}>
+        {!!lockedRatio && (
           <View style={styles.toolRow}>
             <TactilePress
               accessibilityLabel={`Rotate 90 degrees (${rotationCount * 90}°)`}
@@ -573,37 +504,38 @@ export function ImageCropper({
               disabled={!!busy}
               style={styles.toolButton}
             >
-              {activeRatio ? (
-                <Undo2 color="#F1EFE6" size={20} />
-              ) : (
-                <Maximize2 color="#F1EFE6" size={20} />
-              )}
-              <Text style={styles.toolText}>{activeRatio ? 'Reset' : 'Full'}</Text>
+              <Undo2 color="#F1EFE6" size={20} />
+              <Text style={styles.toolText}>Reset</Text>
             </TactilePress>
-
-            {onSkip && skipLabel && (
-              <TactilePress
-                accessibilityLabel={skipLabel}
-                onPress={onSkip}
-                disabled={!!busy}
-                style={styles.toolButton}
-              >
-                <Text style={styles.toolText}>{skipLabel}</Text>
-              </TactilePress>
-            )}
           </View>
-
+        )}
+        {!lockedRatio && (
           <TactilePress
-            accessibilityLabel={applyLabel}
-            onPress={() => void applyCrop()}
+            style={[styles.toolButton, { flex: undefined }]}
             disabled={!!busy || !ready}
-            style={[styles.applyButton, (!!busy || !ready) && { opacity: 0.5 }]}
+            onPress={() => void applyCrop(true)}
           >
-            <Check color="#132F25" size={21} strokeWidth={2.5} />
-            <Text style={styles.applyText}>{applyLabel}</Text>
+            <Maximize2 color="#F1EFE6" size={18} />
+            <Text style={styles.toolText}>{skipLabel ?? 'Use full page'}</Text>
           </TactilePress>
-        </View>
-      </SafeAreaView>
+        )}
+        <TactilePress
+          accessibilityLabel={applyLabel}
+          onPress={() => void applyCrop()}
+          disabled={!!busy || !ready}
+          style={[styles.applyButton, (!!busy || !ready) && { opacity: 0.5 }]}
+        >
+          <Check color="#132F25" size={21} strokeWidth={2.5} />
+          <Text style={styles.applyText}>{applyLabel}</Text>
+        </TactilePress>
+      </View>
+    </SafeAreaView>
+  );
+  return size ? (
+    content
+  ) : (
+    <Modal visible animationType="slide" onRequestClose={onCancel} statusBarTranslucent>
+      {content}
     </Modal>
   );
 }
@@ -714,18 +646,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
   },
-  presetRow: { flexDirection: 'row', gap: 7 },
-  presetChip: {
-    flex: 1,
-    minHeight: 40,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF14',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
-  presetChipActive: { backgroundColor: '#DCE5D1' },
-  presetText: { fontFamily: theme.fonts.heading, fontSize: 12, color: '#F1EFE6' },
   toolRow: { flexDirection: 'row', gap: 8 },
   toolButton: {
     flex: 1,

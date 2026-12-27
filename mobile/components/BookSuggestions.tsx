@@ -1,13 +1,6 @@
+import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
-import {
-  Alert,
-  Linking,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Alert, Linking, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -68,7 +61,10 @@ const LENGTHS = [
 type LengthId = (typeof LENGTHS)[number]['id'];
 
 function normalizeKey(title: string) {
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ')
+    .trim();
 }
 
 export function BookSuggestions({
@@ -90,6 +86,31 @@ export function BookSuggestions({
   onClose: () => void;
   onAddBook: (suggestion: BookSuggestion) => Promise<void>;
 }) {
+  const { t } = useAppLanguage();
+  const labels: Record<string, string> = {
+    Fiction: t('Fiction', 'कथा', 'कथा'),
+    'Non-fiction': t('Non-fiction', 'कथेतर', 'कथेतर'),
+    Philosophy: t('Philosophy', 'दर्शन', 'तत्त्वज्ञान'),
+    Psychology: t('Psychology', 'मनोविज्ञान', 'मानसशास्त्र'),
+    History: t('History', 'इतिहास', 'इतिहास'),
+    Science: t('Science', 'विज्ञान', 'विज्ञान'),
+    Biography: t('Biography', 'जीवनी', 'चरित्र'),
+    'Self-growth': t('Self-growth', 'आत्मविकास', 'स्वविकास'),
+    Classics: t('Classics', 'कालजयी', 'अभिजात'),
+    Poetry: t('Poetry', 'कविता', 'कविता'),
+    'Sci-Fi & Fantasy': t('Sci-Fi & Fantasy', 'विज्ञान कथा और कल्पना', 'विज्ञानकथा आणि कल्पनारम्य'),
+    'Indian Literature': t('Indian Literature', 'भारतीय साहित्य', 'भारतीय साहित्य'),
+    Reflective: t('Reflective', 'विचारशील', 'चिंतनशील'),
+    'Light & easy': t('Light & easy', 'हल्की-फुल्की', 'हलकीफुलकी'),
+    'Mind-bending': t('Mind-bending', 'चौंकाने वाली', 'विचार बदलणारी'),
+    'Deep dive': t('Deep dive', 'गहन', 'सखोल'),
+    Inspiring: t('Inspiring', 'प्रेरक', 'प्रेरणादायी'),
+    'Story-driven': t('Story-driven', 'कहानी प्रधान', 'कथाप्रधान'),
+    Any: t('Any', 'कोई भी', 'कोणतीही'),
+    Short: t('Short', 'छोटी', 'लहान'),
+    Medium: t('Medium', 'मध्यम', 'मध्यम'),
+    Long: t('Long', 'लंबी', 'मोठी'),
+  };
   const [scope, setScope] = useState<'all' | 'book'>('all');
   const [categories, setCategories] = useState<string[]>([]);
   const [mood, setMood] = useState<string>();
@@ -119,7 +140,9 @@ export function BookSuggestions({
     setLoading(true);
     setError('');
     try {
-      const excludeTitles = refresh ? [...new Set([...seenTitles, ...(result?.suggestions.map((s) => s.title) ?? [])])] : [];
+      const excludeTitles = refresh
+        ? [...new Set([...seenTitles, ...(result?.suggestions.map((s) => s.title) ?? [])])]
+        : [];
       const data = await request<SuggestionsResponse>('/reading/suggestions', token, {
         language: lang,
         scope: currentBook ? scope : 'all',
@@ -132,10 +155,20 @@ export function BookSuggestions({
         count: 4,
       });
       setResult(data);
-      setSeenTitles((prev) => [...new Set([...prev, ...data.suggestions.map((s) => s.title)])].slice(-40));
+      setSeenTitles((prev) =>
+        [...new Set([...prev, ...data.suggestions.map((s) => s.title)])].slice(-40),
+      );
       setFiltersOpen(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not fetch suggestions right now.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : t(
+              'Could not fetch suggestions right now.',
+              'अभी सुझाव नहीं मिले।',
+              'सध्या शिफारसी मिळाल्या नाहीत.',
+            ),
+      );
     } finally {
       setLoading(false);
     }
@@ -147,8 +180,10 @@ export function BookSuggestions({
       await onAddBook(item);
     } catch (err) {
       Alert.alert(
-        'Could not add book',
-        err instanceof Error ? err.message : 'Please try again.',
+        t('Could not add book', 'किताब नहीं जुड़ी', 'पुस्तक जोडता आले नाही'),
+        err instanceof Error
+          ? err.message
+          : t('Please try again.', 'फिर कोशिश करें।', 'पुन्हा प्रयत्न करा.'),
       );
     } finally {
       setAddingTitle('');
@@ -164,7 +199,7 @@ export function BookSuggestions({
         {/* Header */}
         <View style={styles.header}>
           <TactilePress
-            accessibilityLabel="Back"
+            accessibilityLabel={t('Back', 'वापस', 'मागे')}
             onPress={onClose}
             style={styles.backBtn}
           >
@@ -172,17 +207,21 @@ export function BookSuggestions({
           </TactilePress>
           <View style={{ flex: 1 }}>
             <Text accessibilityRole="header" style={styles.headerTitle}>
-              Discover books
+              {t('Discover books', 'किताबें खोजें', 'पुस्तके शोधा')}
             </Text>
             <Text style={ui.small} numberOfLines={1}>
               {scope === 'book' && currentBook
                 ? `Based on ${currentBook.title}`
-                : `${books.length} ${books.length === 1 ? 'book' : 'books'} · ${entryCount} ${entryCount === 1 ? 'reflection' : 'reflections'}`}
+                : `${books.length} ${books.length === 1 ? t('book', 'किताब', 'पुस्तक') : t('books', 'किताबें', 'पुस्तके')} · ${entryCount} ${entryCount === 1 ? t('reflection', 'विचार', 'विचार') : t('reflections', 'विचार', 'विचार')}`}
             </Text>
           </View>
           {result && (
             <TactilePress
-              accessibilityLabel={filtersOpen ? 'Hide filters' : 'Edit filters'}
+              accessibilityLabel={
+                filtersOpen
+                  ? t('Hide filters', 'फ़िल्टर छिपाएँ', 'फिल्टर लपवा')
+                  : t('Edit filters', 'फ़िल्टर बदलें', 'फिल्टर बदला')
+              }
               onPress={() => setFiltersOpen(!filtersOpen)}
               style={[styles.filterToggle, filtersOpen && { backgroundColor: c.forest }]}
             >
@@ -202,12 +241,14 @@ export function BookSuggestions({
               {/* Scope toggle */}
               {currentBook && (
                 <View style={{ gap: 8 }}>
-                  <Text style={styles.sectionLabel}>Use context from</Text>
+                  <Text style={styles.sectionLabel}>
+                    {t('Use context from', 'सुझाव का आधार', 'शिफारसींचा आधार')}
+                  </Text>
                   <View style={styles.segmentTrack}>
                     {(
                       [
-                        { id: 'all', label: 'All journals' },
-                        { id: 'book', label: 'Current book' },
+                        { id: 'all', label: t('All journals', 'सभी डायरियाँ', 'सर्व डायऱ्या') },
+                        { id: 'book', label: t('Current book', 'अभी की किताब', 'सध्याचे पुस्तक') },
                       ] as const
                     ).map((opt) => {
                       const active = scope === opt.id;
@@ -220,7 +261,7 @@ export function BookSuggestions({
                           style={[styles.segmentItem, active && styles.segmentItemActive]}
                         >
                           <Text style={[styles.segmentText, active && { color: c.paper }]}>
-                            {opt.label}
+                            {labels[opt.label] ?? opt.label}
                           </Text>
                         </TactilePress>
                       );
@@ -232,9 +273,11 @@ export function BookSuggestions({
               {/* Categories */}
               <View style={{ gap: 8 }}>
                 <View style={[ui.row, { justifyContent: 'space-between' }]}>
-                  <Text style={styles.sectionLabel}>Categories</Text>
+                  <Text style={styles.sectionLabel}>{t('Categories', 'श्रेणियाँ', 'प्रकार')}</Text>
                   <Text style={[ui.small, { fontSize: 12 }]}>
-                    {categories.length ? `${categories.length} / 6 picked` : 'Optional'}
+                    {categories.length
+                      ? `${categories.length} / 6`
+                      : t('Optional', 'वैकल्पिक', 'ऐच्छिक')}
                   </Text>
                 </View>
                 <View style={styles.chipWrap}>
@@ -250,7 +293,9 @@ export function BookSuggestions({
                         style={[styles.chip, active && styles.chipActive]}
                       >
                         {active && <Check size={13} color={c.paper} strokeWidth={2.6} />}
-                        <Text style={[styles.chipText, active && { color: c.paper }]}>{cat}</Text>
+                        <Text style={[styles.chipText, active && { color: c.paper }]}>
+                          {labels[cat]}
+                        </Text>
                       </TactilePress>
                     );
                   })}
@@ -259,7 +304,7 @@ export function BookSuggestions({
 
               {/* Mood / Vibe */}
               <View style={{ gap: 8 }}>
-                <Text style={styles.sectionLabel}>Mood</Text>
+                <Text style={styles.sectionLabel}>{t('Mood', 'मिज़ाज', 'मनःस्थिती')}</Text>
                 <View style={styles.chipWrap}>
                   {MOODS.map((item) => {
                     const active = mood === item;
@@ -272,7 +317,9 @@ export function BookSuggestions({
                         scaleTo={0.95}
                         style={[styles.chip, styles.moodChip, active && styles.moodChipActive]}
                       >
-                        <Text style={[styles.chipText, active && { color: c.paper }]}>{item}</Text>
+                        <Text style={[styles.chipText, active && { color: c.paper }]}>
+                          {labels[item]}
+                        </Text>
                       </TactilePress>
                     );
                   })}
@@ -281,7 +328,9 @@ export function BookSuggestions({
 
               {/* Length */}
               <View style={{ gap: 8 }}>
-                <Text style={styles.sectionLabel}>Length</Text>
+                <Text style={styles.sectionLabel}>
+                  {t('Length', 'किताब की लंबाई', 'पुस्तकाची लांबी')}
+                </Text>
                 <View style={styles.segmentTrack}>
                   {LENGTHS.map((opt) => {
                     const active = length === opt.id;
@@ -294,7 +343,7 @@ export function BookSuggestions({
                         style={[styles.segmentItem, active && styles.segmentItemActive]}
                       >
                         <Text style={[styles.segmentText, active && { color: c.paper }]}>
-                          {opt.label}
+                          {labels[opt.label] ?? opt.label}
                         </Text>
                       </TactilePress>
                     );
@@ -304,25 +353,46 @@ export function BookSuggestions({
 
               {/* Short text input */}
               <View style={{ gap: 8 }}>
-                <Text style={styles.sectionLabel}>What are you in the mood for?</Text>
+                <Text style={styles.sectionLabel}>
+                  {t(
+                    'What are you in the mood for?',
+                    'आप क्या पढ़ना चाहेंगे?',
+                    'तुम्हाला काय वाचायला आवडेल?',
+                  )}
+                </Text>
                 <Field
                   multiline
                   style={{ minHeight: 86 }}
                   maxLength={400}
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="e.g. A thoughtful book on slow living or Indian history…"
+                  placeholder={t(
+                    'e.g. A thoughtful book on slow living or Indian history…',
+                    'जैसे भारतीय इतिहास या सादा जीवन…',
+                    'उदा. भारतीय इतिहास किंवा साधी जीवनशैली…',
+                  )}
                 />
               </View>
 
               {/* Language */}
               <View style={{ gap: 6 }}>
-                <Text style={styles.sectionLabel}>Response language</Text>
-                <LanguagePicker page value={lang} change={setLang} />
+                <Text style={styles.sectionLabel}>
+                  {t('Response language', 'जवाब की भाषा', 'उत्तराची भाषा')}
+                </Text>
+                <LanguagePicker
+                  title={t('Response language', 'जवाब की भाषा', 'उत्तराची भाषा')}
+                  page
+                  value={lang}
+                  change={setLang}
+                />
               </View>
 
               <Button
-                title={loading ? 'Finding books…' : 'Suggest books'}
+                title={
+                  loading
+                    ? t('Finding books…', 'किताबें खोज रहे हैं…', 'पुस्तके शोधत आहोत…')
+                    : t('Suggest books', 'किताबें सुझाएँ', 'पुस्तके सुचवा')
+                }
                 icon={<Sparkles size={19} color={c.paper} />}
                 disabled={loading}
                 onPress={() => void fetchSuggestions(false)}
@@ -332,19 +402,32 @@ export function BookSuggestions({
             /* Compact active filter summary pill */
             <Animated.View entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)}>
               <TactilePress
-                accessibilityLabel="Edit suggestion filters"
+                accessibilityLabel={t('Edit filters', 'फ़िल्टर बदलें', 'फिल्टर बदला')}
                 onPress={() => setFiltersOpen(true)}
                 style={styles.summaryStrip}
               >
                 <SlidersHorizontal size={16} color={c.forest} />
-                <Text style={[ui.small, { flex: 1, color: c.ink, fontSize: 13.5 }]} numberOfLines={1}>
+                <Text
+                  style={[ui.small, { flex: 1, color: c.ink, fontSize: 13.5 }]}
+                  numberOfLines={1}
+                >
                   {activeFilterCount
-                    ? [...categories, mood, length !== 'any' ? length : null, query.trim() || null]
+                    ? [
+                        ...categories.map((cat) => labels[cat]),
+                        mood && labels[mood],
+                        length !== 'any' &&
+                          labels[LENGTHS.find((item) => item.id === length)!.label],
+                        query.trim(),
+                      ]
                         .filter(Boolean)
                         .join(' · ')
-                    : 'All genres · Personalized from your journal'}
+                    : t(
+                        'All genres · Personalized from your journal',
+                        'सभी श्रेणियाँ · आपकी डायरी के आधार पर',
+                        'सर्व प्रकार · तुमच्या डायरीच्या आधारे',
+                      )}
                 </Text>
-                <Text style={styles.editLink}>Edit</Text>
+                <Text style={styles.editLink}>{t('Edit', 'बदलें', 'बदला')}</Text>
               </TactilePress>
             </Animated.View>
           )}
@@ -357,7 +440,11 @@ export function BookSuggestions({
               style={styles.errorCard}
             >
               <Text style={[ui.body, { fontSize: 15, color: '#7D3025' }]}>{error}</Text>
-              <Button light title="Try again" onPress={() => void fetchSuggestions(false)} />
+              <Button
+                light
+                title={t('Try again', 'फिर कोशिश करें', 'पुन्हा प्रयत्न करा')}
+                onPress={() => void fetchSuggestions(false)}
+              />
             </Animated.View>
           )}
 
@@ -367,10 +454,18 @@ export function BookSuggestions({
               <View style={styles.loadingCard}>
                 <TypingDots color={c.forest} />
                 <Text style={[ui.label, { fontSize: 15 }]}>
-                  Finding books for you…
+                  {t(
+                    'Finding books for you…',
+                    'आपके लिए किताबें खोज रहे हैं…',
+                    'तुमच्यासाठी पुस्तके शोधत आहोत…',
+                  )}
                 </Text>
                 <Text style={[ui.small, { fontSize: 13, textAlign: 'center' }]}>
-                  Reading your journal themes and finding verified books that fit.
+                  {t(
+                    'Reading your journal themes and finding verified books that fit.',
+                    'आपकी डायरी के आधार पर सही किताबें चुन रहे हैं।',
+                    'तुमच्या डायरीच्या आधारे योग्य पुस्तके निवडत आहोत.',
+                  )}
                 </Text>
               </View>
               {[0, 1].map((idx) => (
@@ -398,16 +493,24 @@ export function BookSuggestions({
                     <Sparkles size={14} color={c.forest} />
                   )}
                   <Text style={styles.sourceBadgeText}>
-                    {result.webSearchUsed ? 'AI picks with web search' : 'AI picks'}
+                    {result.webSearchUsed
+                      ? t(
+                          'AI picks with web search',
+                          'वेब खोज के साथ AI सुझाव',
+                          'वेब शोधासह AI शिफारसी',
+                        )
+                      : t('AI picks', 'AI सुझाव', 'AI शिफारसी')}
                   </Text>
                 </View>
                 <TactilePress
-                  accessibilityLabel="Get fresh book suggestions"
+                  accessibilityLabel={t('More picks', 'और सुझाव', 'आणखी शिफारसी')}
                   onPress={() => void fetchSuggestions(true)}
                   style={styles.refreshBtn}
                 >
                   <RefreshCw size={14} color={c.forest} />
-                  <Text style={styles.refreshText}>More picks</Text>
+                  <Text style={styles.refreshText}>
+                    {t('More picks', 'और सुझाव', 'आणखी शिफारसी')}
+                  </Text>
                 </TactilePress>
               </View>
 
@@ -448,7 +551,9 @@ export function BookSuggestions({
                         <View style={{ flex: 1 }}>
                           <TactilePress
                             accessibilityLabel={
-                              added ? `${item.title} is in your library` : `Add ${item.title} to library`
+                              added
+                                ? `${item.title} is in your library`
+                                : `Add ${item.title} to library`
                             }
                             disabled={added || !!addingTitle}
                             onPress={() => void addSuggestion(item)}
@@ -460,7 +565,11 @@ export function BookSuggestions({
                               <BookPlus size={17} color={c.paper} />
                             )}
                             <Text style={[styles.addBtnText, added && { color: c.forest }]}>
-                              {added ? 'In your library' : adding ? 'Adding…' : 'Add to library'}
+                              {added
+                                ? t('In your library', 'लाइब्रेरी में है', 'ग्रंथालयात आहे')
+                                : adding
+                                  ? t('Adding…', 'जोड़ रहे हैं…', 'जोडत आहोत…')
+                                  : t('Add to library', 'लाइब्रेरी में जोड़ें', 'ग्रंथालयात जोडा')}
                             </Text>
                           </TactilePress>
                         </View>
@@ -620,7 +729,13 @@ const styles = StyleSheet.create({
   metaText: { fontFamily: theme.fonts.body, fontSize: 11.5, color: c.secondary },
   bookTitle: { fontFamily: theme.fonts.display, fontSize: 18, lineHeight: 22, color: c.ink },
   bookAuthor: { fontFamily: theme.fonts.body, fontSize: 13.5, color: c.secondary },
-  bookDesc: { fontFamily: theme.fonts.body, fontSize: 13.5, lineHeight: 19, color: c.ink, marginTop: 2 },
+  bookDesc: {
+    fontFamily: theme.fonts.body,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: c.ink,
+    marginTop: 2,
+  },
   reasonBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',

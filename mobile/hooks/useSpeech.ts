@@ -1,9 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
+import * as Speech from 'expo-speech';
+import { playbackNotice } from '../constants/playback';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { randomUUID } from 'expo-crypto';
 import { File, Paths } from 'expo-file-system';
 import type { Language } from '../constants/languages';
 import { request } from '../services/journal';
+
+export function guideToChat(language: Language) {
+  const { message, locale } = playbackNotice(language);
+  try {
+    Speech.speak(message, {
+      language: locale,
+      useApplicationAudioSession: false,
+      onError: () => {
+        if (locale !== 'en-IN') Speech.speak(playbackNotice('en').message, { language: 'en-IN' });
+      },
+    });
+  } catch {
+    // The chat also displays this instruction if device speech is unavailable.
+  }
+}
 
 export type SpeechPace = 1 | 1.1 | 1.25;
 
@@ -34,6 +51,7 @@ export function useSpeech(token: string) {
   useEffect(() => {
     const files = cache.current;
     return () => {
+      void Speech.stop().catch(() => {});
       for (const file of files.values()) {
         try {
           file.delete();
@@ -63,45 +81,71 @@ export function useSpeech(token: string) {
     const key = JSON.stringify([language, pace, message]);
     let file = cache.current.get(key);
     if (!file?.exists) {
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      signal?.addEventListener('abort', cancel);
+      const timeout = setTimeout(cancel, 20000);
       const { audio } = await request<{ audio: string }>(
         '/reading/speak',
         token,
         { language, text: message, pace },
         'POST',
-        signal,
-      );
+        controller.signal,
+      ).finally(() => {
+        clearTimeout(timeout);
+        signal?.removeEventListener('abort', cancel);
+      });
       if (signal?.aborted) return;
       file = new File(Paths.cache, randomUUID() + '.wav');
       file.write(audio, { encoding: 'base64' });
       cache.current.set(key, file);
     }
     if (signal?.aborted) return;
+    player.pause();
     player.replace(file.uri);
     applyOutput(player, volume, muted);
     if (!signal) return player.play();
 
     // Only resume listening on native playback completion or an explicit interrupt.
     await new Promise<void>((resolve, reject) => {
+      let done = false;
+      let started = false;
+      let progress = -1;
+      let timer = setTimeout(() => finish('Playback unavailable.'), 8000);
       const subscription = player.addListener('playbackStatusUpdate', (state) => {
-        if (state.error) finish('Playback failed. Your reply is in chat.');
-        else if (state.didJustFinish) finish();
+        if (state.error || state.mediaServicesDidReset) return finish('Playback failed.');
+        if (state.didJustFinish) return finish();
+        if (state.playing && !started) {
+          started = true;
+          onStart?.();
+        }
+        // Long answers are fine. Only abort when playback has stopped advancing.
+        if (state.currentTime > progress) {
+          progress = state.currentTime;
+          clearTimeout(timer);
+          timer = setTimeout(() => finish('Playback stalled.'), 8000);
+        }
       });
-      const timer = setTimeout(() => finish('Playback timed out. Your reply is in chat.'), 60000);
       function interrupt() {
         finish();
       }
       function finish(error?: string) {
+        if (done) return;
+        done = true;
         subscription.remove();
         clearTimeout(timer);
         signal?.removeEventListener('abort', interrupt);
-        player.pause();
+        try {
+          player.pause();
+        } catch {
+          // Native player may already be released on cancellation.
+        }
         if (error) reject(new Error(error));
         else resolve();
       }
       signal.addEventListener('abort', interrupt);
       try {
         player.play();
-        onStart?.();
       } catch {
         finish('Audio unavailable. Your reply is in chat.');
       }

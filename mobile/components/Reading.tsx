@@ -2,7 +2,6 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   Alert,
   ActivityIndicator,
-  Image,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -25,8 +24,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ReadingUpload } from '../services/upload';
 import { randomUUID } from 'expo-crypto';
 import { File } from 'expo-file-system';
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import * as Picker from 'expo-image-picker';
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
@@ -37,12 +34,9 @@ import {
 import {
   ArrowLeft,
   BookOpen,
-  Camera,
   Check,
   ChevronDown,
   ChevronUp,
-  Crop,
-  Images,
   Mic,
   AudioLines,
   Send,
@@ -50,7 +44,6 @@ import {
   Square,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react-native';
 import { ui, palette as c, Button, Copy, Field, Heading, Page } from './JournalUI';
 import {
@@ -63,19 +56,15 @@ import {
 } from '../services/journal';
 
 import { AudioMixer } from './AudioMixer';
-import { ImageCropper } from './ImageCropper';
+import { PassageScanner } from './PassageScanner';
+import { useAppLanguage } from '../i18n';
 import { LanguagePicker } from './LanguagePicker';
 import { LiveTalk } from './LiveTalk';
 import { AnimatedMeter, PulseRings, TactilePress, TypingDots } from './Motion';
 import { hasVoice, languages } from '../constants/languages';
-import { useSpeech } from '../hooks/useSpeech';
-
-type PageImage = {
-  id: string;
-  uri: string;
-  originalUri: string;
-  cropped: boolean;
-};
+import { useVoiceHold } from '../hooks/useVoiceHold';
+import { playbackNotice } from '../constants/playback';
+import { guideToChat, useSpeech } from '../hooks/useSpeech';
 
 type Props = {
   token: string;
@@ -92,15 +81,8 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   const compact = height < 680 || width < 360;
   const [step, setStep] = useState<'pages' | 'thought' | 'review'>(guided ? 'pages' : 'thought');
   const [lang, setLang] = useState(language);
-  const [source, setSource] = useState(language);
+  const { t } = useAppLanguage();
   const [chapter, setChapter] = useState(chapters[0] ?? '');
-  const [images, setImages] = useState<PageImage[]>([]);
-  const [cropping, setCropping] = useState<{
-    id?: string;
-    uri: string;
-    indexLabel?: string;
-    isNew?: boolean;
-  } | null>(null);
   const [mixerOpen, setMixerOpen] = useState(false);
   const [liveListening, setLiveListening] = useState(false);
   const micLevel = useSharedValue(0);
@@ -108,7 +90,6 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   const [thought, setThought] = useState('');
   const [turns, setTurns] = useState<(Turn & { language: Language })[]>([]);
   const [complete, setComplete] = useState(false);
-  const [finishRequested, setFinishRequested] = useState(false);
   const [live, setLive] = useState(false);
   const [voiceError, setVoiceError] = useState('');
   const [typing, setTyping] = useState(false);
@@ -149,6 +130,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     listen,
   } = useSpeech(token);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY, (event) => {
+    if (guided) return;
     if (event.isFinished || event.hasError) {
       setRecording(false);
       if (event.url && !event.hasError) {
@@ -161,7 +143,26 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     }
   });
   const { durationMillis } = useAudioRecorderState(recorder);
-  const prompt = languages[lang][guided ? 2 : 3];
+  const hold = useVoiceHold(
+    recorder,
+    () => player.pause(),
+    setRecording,
+    (uri) => {
+      files.current.add(uri);
+      autoSend.current = true;
+      setClip(uri);
+    },
+    setVoiceError,
+  );
+  const prompt = !guided
+    ? languages[lang][3]
+    : lang === 'en'
+      ? 'What would you like me to explain?'
+      : lang === 'hi'
+        ? 'मैं क्या समझाऊँ?'
+        : lang === 'mr'
+          ? 'मी काय समजावून सांगू?'
+          : languages[lang][2];
   const locked = !!busy || recording || live;
 
   useEffect(() => {
@@ -182,21 +183,25 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     if (locked) return;
     player.pause();
     if (step === 'review') return setStep('thought');
-    if (guided && step === 'thought' && !turns.length) return setStep('pages');
-    if (!original && !images.length && !passage && !clip) {
+    if (guided && !thought.trim() && !clip) return close();
+    if (!original && !clip) {
       return close();
     }
-    Alert.alert('Discard this entry?', 'Your draft will be lost.', [
-      { text: 'Keep writing', style: 'cancel' },
-      {
-        text: 'Discard',
-        style: 'destructive',
-        onPress: () => {
-          player.pause();
-          close();
+    Alert.alert(
+      t('Discard this entry?', 'यह प्रविष्टि हटाएँ?', 'ही नोंद काढायची?'),
+      t('Your draft will be lost.', 'ड्राफ़्ट मिट जाएगा।', 'मसुदा गमावला जाईल.'),
+      [
+        { text: t('Keep writing', 'लिखते रहें', 'लिहीत राहा'), style: 'cancel' },
+        {
+          text: t('Discard', 'हटाएँ', 'काढा'),
+          style: 'destructive',
+          onPress: () => {
+            player.pause();
+            close();
+          },
         },
-      },
-    ]);
+      ],
+    );
   }
 
   async function run(label: string, action: () => Promise<unknown>) {
@@ -212,84 +217,19 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
     }
   }
 
-  async function normalizeJpeg(assetUri: string, width = 0, height = 0) {
-    const context = ImageManipulator.manipulate(assetUri);
-    if (Math.max(width, height) > 2000)
-      context.resize(width > height ? { width: 2000 } : { height: 2000 });
-    const image = await context.renderAsync();
-    const jpeg = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.84 });
-    files.current.add(jpeg.uri);
-    image.release();
-    context.release();
-    return jpeg.uri;
-  }
-
-  async function pick(camera: boolean) {
-    if (camera && !(await Picker.requestCameraPermissionsAsync()).granted)
-      throw new Error('Allow camera access in settings or choose a photo.');
-    const result = camera
-      ? await Picker.launchCameraAsync({ mediaTypes: ['images'] })
-      : await Picker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          allowsMultipleSelection: true,
-          selectionLimit: 5 - images.length,
-        });
-    if (result.canceled) return;
-    if (images.length + result.assets.length > 5) throw new Error('Choose up to five pages.');
-
-    const added: PageImage[] = [];
-    for (const asset of result.assets) {
-      const normalized = await normalizeJpeg(asset.uri, asset.width, asset.height);
-      added.push({
-        id: randomUUID(),
-        uri: normalized,
-        originalUri: normalized,
-        cropped: false,
-      });
-    }
-
-    // For a single captured/selected photo, open the cropper right away with a one-tap skip option.
-    if (added.length === 1) {
-      const item = added[0];
-      setCropping({
-        id: item.id,
-        uri: item.originalUri,
-        indexLabel: `Crop page ${images.length + 1}`,
-        isNew: true,
-      });
-      setImages((prev) => [...prev, item]);
-    } else {
-      setImages((prev) => [...prev, ...added]);
-    }
-  }
-
-  async function upload(audio: boolean) {
-    const filesToSend: Uint8Array[] = [];
-    for (const uri of audio ? [clip] : images.map((item) => item.uri)) {
-      const file = new File(uri);
-      if (!file.exists || !file.size) {
-        throw new Error(
-          audio ? 'Record a new clip.' : 'Remove the missing page and select it again.',
-        );
-      }
-      if (file.size > 4 * 1024 * 1024) {
-        throw new Error(
-          audio ? 'Record a shorter clip.' : 'Choose a smaller image (4 MB maximum).',
-        );
-      }
-      filesToSend.push(await file.bytes());
-    }
+  async function upload(audio: true) {
+    const file = new File(clip);
+    if (!file.exists || !file.size) throw new Error('Record a new clip.');
+    if (file.size > 4 * 1024 * 1024) throw new Error('Record a shorter clip.');
     const { text } = await request<{ text: string }>(
-      audio ? '/reading/transcribe' : '/reading/parse',
+      '/reading/transcribe',
       token,
-      new ReadingUpload(audio ? lang : source, filesToSend, audio, randomUUID()),
+      new ReadingUpload(lang, [await file.bytes()], audio, randomUUID()),
     );
-    if (audio) {
-      const draft = [thought, text].filter(Boolean).join('\n');
-      setThought(draft);
-      setClip('');
-      if (guided) await send(draft, true);
-    } else setPassage(text);
+    const draft = [thought, text].filter(Boolean).join('\n');
+    setThought(draft);
+    setClip('');
+    if (guided) await send(draft, true);
   }
 
   async function record() {
@@ -315,14 +255,14 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
   const transcribeTurn = useEffectEvent(() => {
     if (!autoSend.current) return;
     autoSend.current = false;
-    void run('Transcribing', () => upload(true));
+    void run(t('Transcribing', 'लिख रहे हैं', 'लिहीत आहोत'), () => upload(true));
   });
   useEffect(() => {
     if (guided && clip && !busy && !recording) transcribeTurn();
   }, [guided, clip, busy, recording]);
 
   async function send(value: string, voice = false, signal?: AbortSignal) {
-    if (complete) throw new Error('Discussion complete. Review your reflection.');
+    if (complete) throw new Error('Discussion complete.');
     Keyboard.dismiss();
     const reader = value.trim();
     if (!reader || [...turns.map((t) => t.reader), reader].join('\n').length > 12000) {
@@ -351,15 +291,16 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
       setTurns((previous) => [...previous, { reader, assistant, language: lang }]);
       setNote('');
       setComplete(last);
-      if (last) setFinishRequested(true);
       if (voice && !signal && hasVoice(lang) && autoSpeak && !muted) {
         setPending('');
         setReply('');
-        setBusy('Preparing audio');
+        setBusy(t('Preparing audio', 'आवाज़ तैयार हो रही है', 'आवाज तयार होत आहे'));
         try {
-          await listen(assistant, lang, last ? new AbortController().signal : undefined);
+          await listen(assistant, lang);
         } catch {
-          setVoiceError('Audio unavailable. Your reply is in the conversation.');
+          setComplete(false);
+          setVoiceError(playbackNotice(lang).message);
+          if (volume > 0) guideToChat(lang);
         }
       }
       return { assistant, last };
@@ -374,31 +315,12 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
 
   function speakBubble(text: string, language: Language) {
     return hasVoice(language) && !locked
-      ? () => run('Preparing audio', () => listen(text, language))
+      ? () =>
+          run(t('Preparing audio', 'आवाज़ तैयार हो रही है', 'आवाज तयार होत आहे'), () =>
+            listen(text, language),
+          )
       : undefined;
   }
-
-  async function polish() {
-    const { text } = await request<{ text: string }>('/reading/discuss', token, {
-      action: 'polish',
-      language: lang,
-      passage,
-      interpretation: original,
-    });
-    setNote(text);
-    setStep('review');
-  }
-
-  // Wait for the last transcript, any interrupted send, and spoken closing reply.
-  const draftReflection = useEffectEvent(() => {
-    setFinishRequested(false);
-    if (original && original.length <= 12000) void run('Writing your reflection', polish);
-  });
-  useEffect(() => {
-    if (!finishRequested || busy || live || pending) return;
-    const timer = setTimeout(() => draftReflection(), 0);
-    return () => clearTimeout(timer);
-  }, [finishRequested, busy, live, pending]);
 
   async function save() {
     if (language !== lang) await request('/me', token, { language: lang }, 'PATCH');
@@ -408,13 +330,29 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
       original,
       language: lang,
       chapter: book.organization === 'chapter' ? chapter.trim() : undefined,
-      passage: guided ? passage : undefined,
       approved: { language: lang, note },
     });
     saved(entry, lang);
   }
 
   const valid = !!original && original.length <= 12000 && !clip;
+  const scanBack = useRef<(() => void) | null>(null);
+  if (guided && step === 'pages')
+    return (
+      <Modal onRequestClose={() => scanBack.current?.()}>
+        <PassageScanner
+          back={scanBack}
+          token={token}
+          language={language}
+          close={close}
+          start={(text, choice) => {
+            setPassage(text);
+            setLang(choice);
+            setStep('thought');
+          }}
+        />
+      </Modal>
+    );
   if (guided && step === 'thought')
     return (
       <Modal onRequestClose={leave}>
@@ -439,7 +377,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                     accessibilityRole="header"
                     style={[ui.title, { fontSize: compact ? 19 : 22, lineHeight: 26 }]}
                   >
-                    {complete ? 'Complete' : 'Discuss'}
+                    {complete ? t('Complete', 'पूरा हुआ', 'पूर्ण झाले') : t('Discuss', 'चर्चा', 'चर्चा')}
                   </Text>
                   <Text style={ui.small} numberOfLines={1}>
                     {book.title}
@@ -559,7 +497,9 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               >
                 <View style={ui.row}>
                   <BookOpen color={c.ink} size={18} />
-                  <Text style={[ui.label, { flex: 1 }]}>Your passage</Text>
+                  <Text style={[ui.label, { flex: 1 }]}>
+                    {t('Your passage', 'आपका अंश', 'तुमचा उतारा')}
+                  </Text>
                   {expanded ? (
                     <ChevronUp color={c.ink} size={20} />
                   ) : (
@@ -605,10 +545,10 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   onListeningChange={setLiveListening}
                   answer={(text, signal) => send(text, true, signal)}
                   speak={(text, signal, onStart) => listen(text, lang, signal, onStart)}
-                  end={(partial, reason, finish) => {
-                    if (finish) setFinishRequested(true);
+                  end={(partial, reason) => {
                     setLive(false);
                     setLiveListening(false);
+                    if (reason) setComplete(false);
                     if (partial) setThought(partial);
                     setVoiceError(reason ?? '');
                   }}
@@ -618,24 +558,12 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   <Busy label={busy} />
                 ) : (
                   <>
-                    <Text style={ui.label}>Discussion complete</Text>
-                    <Button light title="Keep discussing" onPress={() => setComplete(false)} />
+                    <Button title={t('Done', 'हो गया', 'झाले')} onPress={leave} />
                     <Button
-                      title={note ? 'Review reflection' : 'Retry reflection'}
-                      onPress={() =>
-                        note ? setStep('review') : run('Writing your reflection', polish)
-                      }
+                      light
+                      title={t('Keep discussing', 'चर्चा जारी रखें', 'चर्चा चालू ठेवा')}
+                      onPress={() => setComplete(false)}
                     />
-                    {!note && (
-                      <Button
-                        light
-                        title="Use my words"
-                        onPress={() => {
-                          setNote(original);
-                          setStep('review');
-                        }}
-                      />
-                    )}
                   </>
                 )
               ) : (
@@ -654,7 +582,11 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                     (!turns.length || !hasVoice(lang)) && (
                       <Text style={ui.small}>
                         {hasVoice(lang)
-                          ? 'Share your take first. Tap Live to talk, or type your thoughts.'
+                          ? t(
+                              'Hold the mic to speak, or type a message.',
+                              'माइक दबाकर बोलें या लिखें।',
+                              'माइक दाबून बोला किंवा लिहा.',
+                            )
                           : 'Live transcribes your voice. Replies in ' +
                             languages[lang][0] +
                             ' are text only.'}
@@ -663,28 +595,60 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   {clip && !busy ? (
                     <View style={ui.row}>
                       <Button
-                        title="Retry voice"
-                        onPress={() => run('Transcribing', () => upload(true))}
+                        title={t('Retry voice', 'फिर से कोशिश करें', 'पुन्हा प्रयत्न करा')}
+                        onPress={() =>
+                          run(t('Transcribing', 'लिख रहे हैं', 'लिहीत आहोत'), () => upload(true))
+                        }
                       />
-                      <Button light title="Discard clip" onPress={() => setClip('')} />
+                      <Button
+                        light
+                        title={t('Discard clip', 'रिकॉर्डिंग हटाएँ', 'रेकॉर्डिंग काढा')}
+                        onPress={() => setClip('')}
+                      />
                     </View>
                   ) : (
                     <View style={[ui.row, { gap: 8, alignItems: 'flex-end' }]}>
-                      <TouchableOpacity
+                      <View
+                        accessible
                         accessibilityRole="button"
-                        accessibilityLabel={recording ? 'Stop and send' : 'Record a voice message'}
-                        disabled={!!busy}
+                        accessibilityLabel={
+                          recording
+                            ? t('Release to send', 'भेजने के लिए छोड़ें', 'पाठवण्यासाठी सोडा')
+                            : hold.hint
+                        }
+                        accessibilityState={{ disabled: !!busy }}
+                        onAccessibilityTap={() => {
+                          if (!busy) void (recording ? hold.release() : hold.start(0));
+                        }}
                         style={[
                           reading.iconButton,
-                          { backgroundColor: recording ? '#904333' : c.forest },
+                          {
+                            opacity: busy ? 0.45 : 1,
+                            backgroundColor: recording ? '#904333' : c.forest,
+                          },
                         ]}
-                        onPress={() => run('Microphone', record)}
+                        onStartShouldSetResponder={() => !busy}
+                        onResponderGrant={(e) => void hold.start(e.nativeEvent.pageX)}
+                        onResponderMove={(e) => hold.move(e.nativeEvent.pageX)}
+                        onResponderRelease={() => void hold.release()}
+                        onResponderTerminate={() => void hold.release(true)}
                       >
-                        {recording ? <Square color={c.paper} /> : <Mic color={c.paper} />}
-                      </TouchableOpacity>
+                        <Mic color={c.paper} />
+                      </View>
                       {recording ? (
                         <Text style={[ui.label, { flex: 1 }]}>
-                          Stop and send · {Math.floor(durationMillis / 1000)}s
+                          {hold.cancel
+                            ? t('Release to cancel', 'रद्द करने के लिए छोड़ें', 'रद्द करण्यासाठी सोडा')
+                            : hold.ready
+                              ? t(
+                                  'Release to send · Slide right to cancel →',
+                                  'भेजने के लिए छोड़ें · रद्द करने के लिए दाएँ खिसकाएँ →',
+                                  'पाठवण्यासाठी सोडा · रद्द करण्यासाठी उजवीकडे सरकवा →',
+                                ) +
+                                ' ' +
+                                Math.floor(durationMillis / 1000) +
+                                's'
+                              : '…'}
                         </Text>
                       ) : (
                         <>
@@ -692,7 +656,11 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                             multiline
                             style={{ flex: 1, minHeight: 54, maxHeight: 110 }}
                             editable={!locked}
-                            placeholder="Your thoughts…"
+                            placeholder={t(
+                              'Ask about this passage…',
+                              'अपना सवाल लिखें…',
+                              'तुमचा प्रश्न लिहा…',
+                            )}
                             value={thought}
                             onChangeText={setThought}
                           />
@@ -704,7 +672,9 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                               reading.iconButton,
                               { opacity: locked || !valid || !thought.trim() ? 0.45 : 1 },
                             ]}
-                            onPress={() => run('Replying', () => send(thought))}
+                            onPress={() =>
+                              run(t('Replying', 'जवाब दे रहे हैं', 'उत्तर देत आहोत'), () => send(thought))
+                            }
                           >
                             <Send color={c.paper} />
                           </TouchableOpacity>
@@ -716,29 +686,6 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                     <Text style={ui.small}>
                       Shorten your message to fit 12,000 characters total.
                     </Text>
-                  )}
-                  {!!original && !locked && (
-                    <View style={[ui.row, { gap: 8 }]}>
-                      <View style={{ flex: 1 }}>
-                        <Button
-                          title="Finish early"
-                          disabled={!valid}
-                          onPress={() => run('Writing your reflection', polish)}
-                        />
-                      </View>
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        disabled={!valid}
-                        onPress={() => {
-                          player.pause();
-                          setNote(original);
-                          setStep('review');
-                        }}
-                        style={[reading.secondaryAction, { flex: 1 }]}
-                      >
-                        <Text style={ui.label}>Use my words</Text>
-                      </TouchableOpacity>
-                    </View>
                   )}
                 </>
               )}
@@ -772,15 +719,9 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
         footer={
           !recording ? (
             <View style={reading.stickyActions}>
-              {step === 'pages' ? (
+              {step === 'thought' ? (
                 <Button
-                  title="Use this passage"
-                  disabled={!!busy || !passage.trim() || passage.length > 20000}
-                  onPress={() => setStep('thought')}
-                />
-              ) : step === 'thought' ? (
-                <Button
-                  title="Review my entry"
+                  title={t('Review my entry', 'मेरी प्रविष्टि देखें', 'माझी नोंद तपासा')}
                   disabled={!!busy || !valid}
                   onPress={() => {
                     setNote(thought);
@@ -789,7 +730,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                 />
               ) : (
                 <Button
-                  title="Save to journal"
+                  title={t('Save to journal', 'डायरी में सहेजें', 'डायरीत जतन करा')}
                   icon={<Check color={c.paper} size={20} />}
                   disabled={
                     !!busy ||
@@ -797,7 +738,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                     note.length > 800 ||
                     (book.organization === 'chapter' && !chapter.trim())
                   }
-                  onPress={() => run('Saving', save)}
+                  onPress={() => run(t('Saving', 'सहेज रहे हैं', 'जतन करत आहोत'), save)}
                 />
               )}
             </View>
@@ -819,140 +760,20 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               accessibilityRole="header"
               style={[ui.title, { fontSize: compact ? 21 : 24, lineHeight: 30 }]}
             >
-              {step === 'review' ? 'Make it yours' : guided ? 'Read & understand' : 'Reflect'}
+              {step === 'review'
+                ? t('Make it yours', 'अपने शब्दों में', 'तुमच्या शब्दांत')
+                : guided
+                  ? t('Understand', 'समझें', 'समजून घ्या')
+                  : t('Reflect', 'मन की बात', 'मनातलं लिहा')}
             </Text>
             <Text style={ui.small} numberOfLines={1}>
               {book.title}
             </Text>
           </View>
         </View>
-        <Progress guided={guided} step={step} />
+        <Progress step={step} />
         {!!busy && <Busy label={busy} />}
         <View pointerEvents={busy ? 'none' : 'auto'} style={{ gap: 14 }}>
-          {step === 'pages' && (
-            <>
-              <Copy>Photograph a page or paste a passage below.</Copy>
-              <Text style={ui.label}>Page language</Text>
-              <LanguagePicker page value={source} change={setSource} />
-              <Text style={ui.small}>
-                {images.length} of 5 pages selected
-                {images.length > 0 ? ' · Tap a page to crop or rotate' : ''}
-              </Text>
-              {images.length > 0 && (
-                <View style={[ui.row, { flexWrap: 'wrap', gap: 10 }]}>
-                  {images.map((item, i) => (
-                    <View key={item.id} style={reading.thumbnail}>
-                      <TactilePress
-                        accessibilityLabel={`Crop page ${i + 1}`}
-                        onPress={() =>
-                          setCropping({
-                            id: item.id,
-                            uri: item.originalUri,
-                            indexLabel: `Crop page ${i + 1}`,
-                          })
-                        }
-                        scaleTo={0.96}
-                        style={{ position: 'relative' }}
-                      >
-                        <Image
-                          source={{ uri: item.uri }}
-                          style={{ width: 96, height: 118, borderRadius: 12 }}
-                        />
-                        {item.cropped && (
-                          <View style={reading.croppedBadge}>
-                            <Check size={10} color={c.paper} strokeWidth={3} />
-                            <Text style={reading.croppedText}>Cropped</Text>
-                          </View>
-                        )}
-                      </TactilePress>
-                      <View style={reading.thumbActions}>
-                        <TouchableOpacity
-                          accessibilityLabel={`Crop page ${i + 1}`}
-                          accessibilityRole="button"
-                          style={reading.thumbBtn}
-                          onPress={() =>
-                            setCropping({
-                              id: item.id,
-                              uri: item.originalUri,
-                              indexLabel: `Crop page ${i + 1}`,
-                            })
-                          }
-                        >
-                          <Crop color={c.forest} size={15} />
-                        </TouchableOpacity>
-                        <Text style={[ui.small, { fontSize: 13 }]}>{i + 1}</Text>
-                        <TouchableOpacity
-                          accessibilityLabel={`Remove page ${i + 1}`}
-                          accessibilityRole="button"
-                          style={reading.thumbBtn}
-                          onPress={() => setImages(images.filter((x) => x.id !== item.id))}
-                        >
-                          <X color="#903E32" size={16} />
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              )}
-              {images.length < 5 && (
-                <View style={ui.row}>
-                  <View style={{ flex: 1 }}>
-                    <Button
-                      icon={<Camera color={c.paper} size={19} />}
-                      title="Camera"
-                      onPress={() => run('Opening camera', () => pick(true))}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Button
-                      light
-                      icon={<Images color={c.ink} size={19} />}
-                      title="Gallery"
-                      onPress={() => run('Choosing pages', () => pick(false))}
-                    />
-                  </View>
-                </View>
-              )}
-              {!!images.length && (
-                <Button
-                  title={passage.trim() ? 'Extract text again' : 'Extract text'}
-                  onPress={() => run('Reading pages', () => upload(false))}
-                />
-              )}
-              <View style={[ui.row, { justifyContent: 'space-between' }]}>
-                <Text style={ui.label}>Passage text</Text>
-                {!!passage.trim() && (
-                  <View style={[ui.row, { gap: 8 }]}>
-                    <Text style={[ui.small, { fontSize: 12 }]}>
-                      {passage.trim().split(/\s+/).length} words
-                    </Text>
-                    <TouchableOpacity
-                      accessibilityRole="button"
-                      accessibilityLabel="Clear passage text"
-                      onPress={() => setPassage('')}
-                      style={{
-                        paddingHorizontal: 8,
-                        paddingVertical: 4,
-                        borderRadius: 8,
-                        backgroundColor: c.mist,
-                      }}
-                    >
-                      <Text style={[ui.small, { fontSize: 12, color: c.forest }]}>Clear</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-              <Field
-                multiline
-                editable={!busy}
-                style={[ui.prose, { minHeight: 160 }]}
-                placeholder="Paste a passage or edit extracted text"
-                value={passage}
-                onChangeText={setPassage}
-              />
-              {passage.length > 20000 && <Copy>Trim the passage to 20,000 characters.</Copy>}
-            </>
-          )}
           {step === 'thought' && (
             <>
               {!recording && (
@@ -981,7 +802,9 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                     onPress={() =>
                       status.playing
                         ? player.pause()
-                        : run('Preparing audio', () => listen(prompt, lang))
+                        : run(t('Preparing audio', 'आवाज़ तैयार हो रही है', 'आवाज तयार होत आहे'), () =>
+                            listen(prompt, lang),
+                          )
                     }
                   >
                     {status.playing ? <Square color={c.ink} /> : <Volume2 color={c.ink} />}
@@ -993,7 +816,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                 accessibilityLabel="My thoughts"
                 editable={!locked}
                 style={[ui.prose, { minHeight: 130 }]}
-                placeholder="What comes to mind?"
+                placeholder={t('What comes to mind?', 'मन में क्या है?', 'मनात काय आहे?')}
                 value={thought}
                 onChangeText={setThought}
               />
@@ -1017,7 +840,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                     <PulseRings active={recording} color="#904333" size={54} />
                     <TactilePress
                       accessibilityLabel={recording ? 'Stop recording' : 'Record a thought'}
-                      onPress={() => run('Microphone', record)}
+                      onPress={() => run(t('Microphone', 'माइक', 'माइक'), record)}
                       scaleTo={0.93}
                       style={{
                         backgroundColor: recording ? '#904333' : c.forest,
@@ -1038,7 +861,7 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   <Text style={[ui.label, { flexShrink: 1 }]}>
                     {recording
                       ? 'Stop · 00:' + String(Math.floor(durationMillis / 1000)).padStart(2, '0')
-                      : 'Record a thought · 28s'}
+                      : t('Record a thought · 28s', 'विचार रिकॉर्ड करें · 28s', 'विचार नोंदवा · 28s')}
                   </Text>
                 </View>
               )}
@@ -1046,28 +869,32 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
               {!!clip && (
                 <>
                   <Button
-                    title="Transcribe clip"
-                    onPress={() => run('Transcribing', () => upload(true))}
+                    title={t('Transcribe clip', 'आवाज़ को टेक्स्ट में बदलें', 'आवाजाचा मजकूर करा')}
+                    onPress={() =>
+                      run(t('Transcribing', 'लिख रहे हैं', 'लिहीत आहोत'), () => upload(true))
+                    }
                   />
-                  <Button light title="Discard clip" onPress={() => setClip('')} />
+                  <Button
+                    light
+                    title={t('Discard clip', 'रिकॉर्डिंग हटाएँ', 'रेकॉर्डिंग काढा')}
+                    onPress={() => setClip('')}
+                  />
                 </>
               )}
             </>
           )}
           {step === 'review' && (
             <>
-              {complete && (
-                <View style={[ui.panel, reading.passage]}>
-                  <Text style={ui.label}>Closing thought</Text>
-                  <Copy>{turns.at(-1)?.assistant}</Copy>
-                </View>
-              )}
-              <Heading>Keep what matters</Heading>
+              <Heading>{t('Keep what matters', 'ज़रूरी बातें सहेजें', 'महत्त्वाचे ते जतन करा')}</Heading>
               {book.organization === 'chapter' && (
                 <>
-                  <Text style={ui.label}>Chapter</Text>
+                  <Text style={ui.label}>{t('Chapter', 'अध्याय', 'प्रकरण')}</Text>
                   <Field
-                    placeholder="Chapter name or number"
+                    placeholder={t(
+                      'Chapter name or number',
+                      'अध्याय का नाम या क्रमांक',
+                      'प्रकरणाचे नाव किंवा क्रमांक',
+                    )}
                     maxLength={120}
                     value={chapter}
                     onChangeText={setChapter}
@@ -1098,13 +925,23 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   </View>
                 </>
               )}
-              <Copy>Edit a short note to remember. Your original words will be saved with it.</Copy>
-              <Text style={ui.label}>My reflection</Text>
+              <Copy>
+                {t(
+                  'Edit a short note to remember. Your original words will be saved with it.',
+                  'नोट में बदलाव करें। मूल शब्द भी सहेजे जाएँगे।',
+                  'नोंद संपादित करा. मूळ शब्दही जतन केले जातील.',
+                )}
+              </Copy>
+              <Text style={ui.label}>{t('My reflection', 'मेरा चिंतन', 'माझे चिंतन')}</Text>
               <Field
                 multiline
                 editable={!busy}
                 style={[ui.prose, { minHeight: 170 }]}
-                placeholder="The thought I want to remember"
+                placeholder={t(
+                  'The thought I want to remember',
+                  'वह बात जो मैं याद रखना चाहता हूँ',
+                  'मला आठवणीत ठेवायचा विचार',
+                )}
                 value={note}
                 onChangeText={setNote}
               />
@@ -1128,41 +965,19 @@ export function Reading({ token, book, guided, language, chapters, close, saved 
                   {note.length} / 800
                 </Text>
               </View>
-              <Button light title="Back to my thoughts" onPress={() => setStep('thought')} />
+              <Button
+                light
+                title={t('Back to my thoughts', 'मेरे विचारों पर लौटें', 'माझ्या विचारांकडे परत जा')}
+                onPress={() => setStep('thought')}
+              />
               <View style={[ui.panel, reading.passage]}>
-                <Text style={ui.label}>My original words</Text>
+                <Text style={ui.label}>{t('My original words', 'मेरे मूल शब्द', 'माझे मूळ शब्द')}</Text>
                 <Copy>{original}</Copy>
               </View>
             </>
           )}
         </View>
       </Page>
-      {cropping && (
-        <ImageCropper
-          uri={cropping.uri}
-          title={cropping.indexLabel ?? 'Crop passage'}
-          subtitle="Trim margins and focus on the lines you want."
-          skipLabel={cropping.isNew ? 'Use full' : undefined}
-          onSkip={cropping.isNew ? () => setCropping(null) : undefined}
-          onCancel={() => {
-            if (cropping.isNew && cropping.id) {
-              setImages((prev) => prev.filter((item) => item.id !== cropping.id));
-            }
-            setCropping(null);
-          }}
-          onApply={(croppedUri) => {
-            files.current.add(croppedUri);
-            if (cropping.id) {
-              setImages((prev) =>
-                prev.map((item) =>
-                  item.id === cropping.id ? { ...item, uri: croppedUri, cropped: true } : item,
-                ),
-              );
-            }
-            setCropping(null);
-          }}
-        />
-      )}
     </Modal>
   );
 }
@@ -1178,6 +993,7 @@ function Bubble({
   thinking?: boolean;
   play?: () => void;
 }) {
+  const { t } = useAppLanguage();
   return (
     <Animated.View
       entering={(reader ? FadeInRight : FadeInLeft)
@@ -1201,7 +1017,7 @@ function Bubble({
     >
       <View style={[ui.row, { gap: 6, justifyContent: 'space-between' }]}>
         <Text style={[ui.small, { flexShrink: 1, color: reader ? c.mist : c.secondary }]}>
-          {reader ? 'You' : 'Reading companion'}
+          {reader ? t('You', 'आप', 'तुम्ही') : t('Reading companion', 'पठन साथी', 'वाचन सोबती')}
         </Text>
         {play && (
           <TouchableOpacity
@@ -1239,9 +1055,10 @@ function Busy({ label }: { label: string }) {
   );
 }
 
-function Progress({ guided, step }: { guided: boolean; step: 'pages' | 'thought' | 'review' }) {
-  const steps = guided ? ['Passage', 'Discuss', 'Review'] : ['Reflect', 'Review'];
-  const active = step === 'review' ? steps.length - 1 : guided && step === 'thought' ? 1 : 0;
+function Progress({ step }: { step: string }) {
+  const { t } = useAppLanguage();
+  const steps = [t('Reflect', 'मन की बात', 'मनातलं लिहा'), t('Review', 'समीक्षा', 'तपासा')];
+  const active = step === 'review' ? 1 : 0;
   return (
     <View
       accessibilityLabel={`Step ${active + 1} of ${steps.length}: ${steps[active]}`}
@@ -1294,47 +1111,6 @@ const reading = StyleSheet.create({
     backgroundColor: c.cream,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-  },
-  secondaryAction: { alignItems: 'center', justifyContent: 'center', minHeight: 48, padding: 8 },
-  thumbnail: {
-    backgroundColor: c.paper,
-    borderRadius: 14,
-    padding: 4,
-    borderWidth: 1,
-    borderColor: c.line,
-    gap: 2,
-  },
-  croppedBadge: {
-    position: 'absolute',
-    bottom: 6,
-    left: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#193C2FDD',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  croppedText: {
-    color: '#FFFCF4',
-    fontFamily: 'NunitoBold',
-    fontSize: 10,
-  },
-  thumbActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 2,
-    minHeight: 38,
-  },
-  thumbBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: c.background,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   chapterChip: {
     flexDirection: 'row',

@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import * as SecureStore from 'expo-secure-store';
 import { Check, UserRound } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
@@ -55,11 +56,13 @@ async function library(token: string): Promise<Library> {
 }
 
 export default function Home() {
+  const { t } = useAppLanguage();
   const [data, setData] = useState<Library>();
   const [busy, setBusy] = useState(true);
   const [signup, setSignup] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [lookupOpen, setLookupOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('Home');
   const [adding, setAdding] = useState(false);
   const [welcome, setWelcome] = useState(true);
@@ -163,7 +166,7 @@ export default function Home() {
     setCover({ color: 'sage', pattern: 'arc' });
     go('Home');
     setData(await library(data.token));
-    if (wasNew) showToast('Book journal created');
+    if (wasNew) showToast(t('Book journal created', 'डायरी बन गई', 'दैनंदिनी तयार झाली'));
   }
 
   async function saveBookEdit(
@@ -196,7 +199,7 @@ export default function Home() {
         };
       });
       setEditingBook(undefined);
-      showToast('Book cover updated');
+      showToast(t('Book cover updated', 'कवर बदल गया', 'मुखपृष्ठ बदलले'));
     } catch (error) {
       Alert.alert(
         'Could not update book',
@@ -249,7 +252,7 @@ export default function Home() {
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12 }}>
           <ActivityIndicator size="large" color={c.forest} />
           <Text accessibilityLiveRegion="polite" style={ui.body}>
-            Opening your journal…
+            {t('Opening your journal…', 'डायरी खुल रही है…', 'दैनंदिनी उघडत आहे…')}
           </Text>
         </View>
       </Page>
@@ -290,6 +293,8 @@ export default function Home() {
           <View style={[ui.row, { gap: 8 }]}>
             {!profile && !creating && (
               <WordBubble
+                open={lookupOpen}
+                setOpen={setLookupOpen}
                 token={data.token}
                 defaultLanguage={data.reader.language}
                 currentBookId={book?._id}
@@ -309,7 +314,7 @@ export default function Home() {
               />
             )}
             <TactilePress
-              accessibilityLabel="Profile"
+              accessibilityLabel={t('Profile', 'प्रोफ़ाइल', 'प्रोफाइल')}
               onPress={() => setProfile(!profile)}
               style={{
                 width: 48,
@@ -356,6 +361,7 @@ export default function Home() {
           />
         ) : tab === 'Home' ? (
           <Dashboard
+            lookup={() => setLookupOpen(true)}
             token={data.token}
             book={book}
             count={data.entries.length}
@@ -379,7 +385,7 @@ export default function Home() {
           />
         ) : tab === 'Recall' ? (
           <>
-            <Heading>Recall</Heading>
+            <Heading>{t('Recall', 'दोहराएँ', 'उजळणी')}</Heading>
             <BookInfo book={book} compact onEditCover={() => setEditingBook(book)} />
             <Recall entries={data.entries} reflect={() => setMode('direct')} open={setSelected} />
           </>
@@ -410,7 +416,7 @@ export default function Home() {
                 reader: { ...data.reader, language },
                 entries: [entry, ...data.entries.filter((existing) => existing._id !== entry._id)],
               });
-              showToast('Reflection saved');
+              showToast(t('Reflection saved', 'विचार सहेजा गया', 'विचार जतन केला'));
             }}
           />
         )}

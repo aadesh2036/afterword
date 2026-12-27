@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useAppLanguage } from '../i18n';
 import { Check, RotateCw, X } from 'lucide-react';
 
 export function ImageCropModal({
@@ -18,13 +19,21 @@ export function ImageCropModal({
   onCancel: () => void;
   onApply: (blob: Blob, dataUrl: string) => void;
 }) {
+  const { t } = useAppLanguage();
+  const [failed, setFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [srcUrl, setSrcUrl] = useState('');
   const [imgEl, setImgEl] = useState<HTMLImageElement | null>(null);
   const [rotation, setRotation] = useState(0);
   // Normalized crop rectangle in 0..1 coordinates
   const [crop, setCrop] = useState({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
   const stageRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ mode: 'move' | 'tl' | 'tr' | 'bl' | 'br'; sx: number; sy: number; start: typeof crop } | null>(null);
+  const dragRef = useRef<{
+    mode: 'move' | 'tl' | 'tr' | 'bl' | 'br';
+    sx: number;
+    sy: number;
+    start: typeof crop;
+  } | null>(null);
 
   useEffect(() => {
     if (typeof file === 'string') {
@@ -52,6 +61,7 @@ export function ImageCropModal({
         setCrop({ x: (1 - w) / 2, y: (1 - h) / 2, w, h });
       }
     };
+    im.onerror = () => setFailed(true);
     im.src = srcUrl;
   }, [srcUrl, aspectRatio]);
 
@@ -94,35 +104,37 @@ export function ImageCropModal({
     dragRef.current = null;
   }
 
-  function apply() {
-    if (!imgEl) return;
+  function apply(full = false) {
+    if (!imgEl || saving) return;
+    setSaving(true);
+    const bounds = full ? { x: 0, y: 0, w: 1, h: 1 } : crop;
+
     // First apply rotation onto a temporary canvas
-    const rotCanvas = document.createElement('canvas');
     const swap = rotation % 180 !== 0;
     const rw = swap ? imgEl.naturalHeight : imgEl.naturalWidth;
     const rh = swap ? imgEl.naturalWidth : imgEl.naturalHeight;
-    rotCanvas.width = rw;
-    rotCanvas.height = rh;
-    const rctx = rotCanvas.getContext('2d')!;
-    rctx.translate(rw / 2, rh / 2);
-    rctx.rotate((rotation * Math.PI) / 180);
-    rctx.drawImage(imgEl, -imgEl.naturalWidth / 2, -imgEl.naturalHeight / 2);
-
-    const sx = Math.round(crop.x * rw);
-    const sy = Math.round(crop.y * rh);
-    const sw = Math.max(1, Math.round(crop.w * rw));
-    const sh = Math.max(1, Math.round(crop.h * rh));
+    const sx = Math.round(bounds.x * rw);
+    const sy = Math.round(bounds.y * rh);
+    const sw = Math.max(1, Math.round(bounds.w * rw));
+    const sh = Math.max(1, Math.round(bounds.h * rh));
 
     const scale = Math.min(1, maxDimension / Math.max(sw, sh));
     const outCanvas = document.createElement('canvas');
     outCanvas.width = Math.max(1, Math.round(sw * scale));
     outCanvas.height = Math.max(1, Math.round(sh * scale));
-    outCanvas.getContext('2d')!.drawImage(rotCanvas, sx, sy, sw, sh, 0, 0, outCanvas.width, outCanvas.height);
-
-    const dataUrl = outCanvas.toDataURL('image/jpeg', compress);
+    const ctx = outCanvas.getContext('2d')!;
+    ctx.scale(outCanvas.width / sw, outCanvas.height / sh);
+    ctx.translate(rw / 2 - sx, rh / 2 - sy);
+    ctx.rotate((rotation * Math.PI) / 180);
+    ctx.drawImage(imgEl, -imgEl.naturalWidth / 2, -imgEl.naturalHeight / 2);
+    const dataUrl = aspectRatio ? outCanvas.toDataURL('image/jpeg', compress) : '';
     outCanvas.toBlob(
       (blob) => {
         if (blob) onApply(blob, dataUrl);
+        else {
+          setFailed(true);
+          setSaving(false);
+        }
       },
       'image/jpeg',
       compress,
@@ -143,13 +155,20 @@ export function ImageCropModal({
           </button>
           <div className="flex-1">
             <h3 className="font-bold text-lg">{title}</h3>
-            <p className="text-xs text-sage">Drag corners to focus on your text</p>
+            <p className="text-xs text-sage">
+              {t('Drag the corners to select text', 'कोने खींचकर टेक्स्ट चुनें', 'कोपरे ओढून मजकूर निवडा')}
+            </p>
           </div>
           <span className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold text-mist">
             {Math.round(crop.w * 100)}%×{Math.round(crop.h * 100)}%
           </span>
         </div>
 
+        {failed && (
+          <p role="alert" className="p-4">
+            Could not open the page. Choose another image.
+          </p>
+        )}
         <div className="flex-1 flex items-center justify-center px-5 py-2 overflow-hidden">
           <div
             ref={stageRef}
@@ -184,7 +203,13 @@ export function ImageCropModal({
                   key={corner}
                   onPointerDown={(e) => startDrag(e, corner)}
                   className={`absolute h-6 w-6 rounded-full bg-sage cursor-pointer ${
-                    corner === 'tl' ? '-left-3 -top-3' : corner === 'tr' ? '-right-3 -top-3' : corner === 'bl' ? '-left-3 -bottom-3' : '-right-3 -bottom-3'
+                    corner === 'tl'
+                      ? '-left-3 -top-3'
+                      : corner === 'tr'
+                        ? '-right-3 -top-3'
+                        : corner === 'bl'
+                          ? '-left-3 -bottom-3'
+                          : '-right-3 -bottom-3'
                   }`}
                 />
               ))}
@@ -193,26 +218,30 @@ export function ImageCropModal({
         </div>
 
         <div className="flex items-center gap-2.5 bg-[#162821] px-5 py-4">
+          {aspectRatio && (
+            <button
+              type="button"
+              onClick={() => setRotation((r) => (r + 90) % 360)}
+              className="h-12 flex-1 rounded-xl bg-white/10 font-bold text-sm flex items-center justify-center gap-2 hover:bg-white/20"
+            >
+              <RotateCw className="h-4 w-4" /> Rotate 90°
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setRotation((r) => (r + 90) % 360)}
-            className="h-12 flex-1 rounded-xl bg-white/10 font-bold text-sm flex items-center justify-center gap-2 hover:bg-white/20"
-          >
-            <RotateCw className="h-4 w-4" /> Rotate 90°
-          </button>
-          <button
-            type="button"
-            onClick={() => setCrop({ x: 0, y: 0, w: 1, h: 1 })}
+            disabled={!imgEl || saving}
+            onClick={() => (aspectRatio ? setCrop({ x: 0, y: 0, w: 1, h: 1 }) : apply(true))}
             className="h-12 flex-1 rounded-xl bg-white/10 font-bold text-sm hover:bg-white/20"
           >
-            Full
+            {aspectRatio ? 'Full' : t('Use full page', 'पूरा पन्ना', 'संपूर्ण पान')}
           </button>
           <button
             type="button"
-            onClick={apply}
+            disabled={!imgEl || saving}
+            onClick={() => apply()}
             className="h-12 flex-[1.5] rounded-xl bg-sage text-ink font-bold text-sm flex items-center justify-center gap-2 hover:bg-mist"
           >
-            <Check className="h-4 w-4" /> Use crop
+            <Check className="h-4 w-4" /> {t('Use crop', 'चुना अंश लें', 'निवडलेला भाग वापरा')}
           </button>
         </div>
       </div>

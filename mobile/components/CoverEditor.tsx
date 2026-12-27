@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
   Alert,
@@ -85,6 +86,23 @@ export function CoverEditor({
   onClose: () => void;
   onSave: (result: { title: string; author?: string; cover: BookCoverData }) => void;
 }) {
+  const { t } = useAppLanguage();
+  const labels: Record<string, string> = {
+    Sage: t('Sage', 'हल्का हरा', 'फिकट हिरवा'),
+    Forest: t('Forest', 'गहरा हरा', 'गडद हिरवा'),
+    Clay: t('Clay', 'मिट्टी', 'माती'),
+    Ochre: t('Ochre', 'गेरू', 'गेरू'),
+    Slate: t('Slate', 'स्लेटी', 'करडा'),
+    Plum: t('Plum', 'बैंगनी', 'जांभळा'),
+    Olive: t('Olive', 'जैतूनी', 'ऑलिव्ह'),
+    Ink: t('Ink', 'स्याही', 'शाई'),
+    Arc: t('Arc', 'चाप', 'कमान'),
+    Band: t('Band', 'पट्टी', 'पट्टी'),
+    Frame: t('Frame', 'फ्रेम', 'चौकट'),
+    Crest: t('Crest', 'चिह्न', 'चिन्ह'),
+    Horizon: t('Horizon', 'क्षितिज', 'क्षितिज'),
+    Cloth: t('Cloth', 'कपड़ा', 'कापड'),
+  };
   const start = resolveCover(initialCover);
   const [title, setTitle] = useState(initialTitle);
   const [author, setAuthor] = useState(initialAuthor ?? '');
@@ -97,7 +115,14 @@ export function CoverEditor({
   async function pickPhoto(camera: boolean) {
     try {
       if (camera && !(await Picker.requestCameraPermissionsAsync()).granted) {
-        Alert.alert('Camera needed', 'Allow camera access in Settings or choose a photo.');
+        Alert.alert(
+          'Camera needed',
+          t(
+            'Allow camera access in Settings or choose a photo.',
+            'सेटिंग में कैमरे की अनुमति दें या फ़ोटो चुनें।',
+            'सेटिंगमध्ये कॅमेऱ्याला परवानगी द्या किंवा फोटो निवडा.',
+          ),
+        );
         return;
       }
       const res = camera
@@ -107,8 +132,10 @@ export function CoverEditor({
       setCropSource(res.assets[0].uri);
     } catch (error) {
       Alert.alert(
-        'Could not open photo',
-        error instanceof Error ? error.message : 'Please try again.',
+        t('Could not open photo', 'फ़ोटो नहीं खुली', 'फोटो उघडला नाही'),
+        error instanceof Error
+          ? error.message
+          : t('Please try again.', 'कृपया फिर कोशिश करें।', 'कृपया पुन्हा प्रयत्न करा.'),
       );
     }
   }
@@ -121,8 +148,10 @@ export function CoverEditor({
       setImage(dataUrl);
     } catch (error) {
       Alert.alert(
-        'Cover photo',
-        error instanceof Error ? error.message : 'Could not prepare that image.',
+        t('Cover photo', 'कवर की फ़ोटो', 'मुखपृष्ठाचा फोटो'),
+        error instanceof Error
+          ? error.message
+          : t('Could not prepare that image.', 'फ़ोटो तैयार नहीं हुई।', 'फोटो तयार झाला नाही.'),
       );
     } finally {
       setEncoding(false);
@@ -151,9 +180,17 @@ export function CoverEditor({
           <View style={ui.row}>
             <View style={{ flex: 1 }}>
               <Text accessibilityRole="header" style={styles.sheetTitle}>
-                {editDetails ? 'Edit book & cover' : 'Choose book cover'}
+                {editDetails
+                  ? t('Edit book & cover', 'किताब और कवर बदलें', 'पुस्तक आणि मुखपृष्ठ बदला')
+                  : t('Choose book cover', 'कवर चुनें', 'मुखपृष्ठ निवडा')}
               </Text>
-              <Text style={ui.small}>Personalize how this book looks on your shelf.</Text>
+              <Text style={ui.small}>
+                {t(
+                  'Personalize how this book looks on your shelf.',
+                  'किताब को अपनी पसंद का रूप दें।',
+                  'पुस्तकाला तुमच्या आवडीचे रूप द्या.',
+                )}
+              </Text>
             </View>
             <TouchableOpacity
               accessibilityRole="button"
@@ -179,9 +216,15 @@ export function CoverEditor({
                 animate
               />
               <View style={{ flex: 1, gap: 8 }}>
-                <Text style={[ui.label, { fontSize: 16 }]}>Custom photo</Text>
+                <Text style={[ui.label, { fontSize: 16 }]}>
+                  {t('Custom photo', 'अपनी फ़ोटो', 'तुमचा फोटो')}
+                </Text>
                 <Text style={[ui.small, { fontSize: 13, lineHeight: 18 }]}>
-                  Snap or pick your book’s real cover and crop it to fit.
+                  {t(
+                    'Snap or pick your book’s real cover and crop it to fit.',
+                    'कवर की फ़ोटो लें या चुनें और उसे काटें।',
+                    'मुखपृष्ठाचा फोटो काढा किंवा निवडा आणि कापा.',
+                  )}
                 </Text>
                 <View style={[ui.row, { gap: 8, flexWrap: 'wrap' }]}>
                   <TactilePress
@@ -191,7 +234,7 @@ export function CoverEditor({
                     style={styles.photoChip}
                   >
                     <Camera color={c.forest} size={16} />
-                    <Text style={styles.photoChipText}>Camera</Text>
+                    <Text style={styles.photoChipText}>{t('Camera', 'कैमरा', 'कॅमेरा')}</Text>
                   </TactilePress>
                   <TactilePress
                     accessibilityLabel="Choose cover photo from gallery"
@@ -200,7 +243,7 @@ export function CoverEditor({
                     style={styles.photoChip}
                   >
                     <ImagePlus color={c.forest} size={16} />
-                    <Text style={styles.photoChipText}>Gallery</Text>
+                    <Text style={styles.photoChipText}>{t('Gallery', 'गैलरी', 'गॅलरी')}</Text>
                   </TactilePress>
                   {image && (
                     <TactilePress
@@ -209,12 +252,16 @@ export function CoverEditor({
                       style={[styles.photoChip, { backgroundColor: '#F3DFDA' }]}
                     >
                       <Trash2 color="#903E32" size={16} />
-                      <Text style={[styles.photoChipText, { color: '#903E32' }]}>Remove</Text>
+                      <Text style={[styles.photoChipText, { color: '#903E32' }]}>
+                        {t('Remove', 'हटाएँ', 'काढा')}
+                      </Text>
                     </TactilePress>
                   )}
                 </View>
                 {encoding && (
-                  <Text style={[ui.small, { color: c.forest }]}>Optimizing cover photo…</Text>
+                  <Text style={[ui.small, { color: c.forest }]}>
+                    {t('Optimizing cover photo…', 'फ़ोटो तैयार हो रही है…', 'फोटो तयार होत आहे…')}
+                  </Text>
                 )}
               </View>
             </View>
@@ -222,22 +269,23 @@ export function CoverEditor({
             {editDetails && (
               <View style={{ gap: 10 }}>
                 <View style={{ gap: 5 }}>
-                  <Text style={ui.label}>Book title</Text>
+                  <Text style={ui.label}>{t('Book title', 'किताब का नाम', 'पुस्तकाचे नाव')}</Text>
                   <Field
                     value={title}
                     onChangeText={setTitle}
-                    placeholder="Book title"
+                    placeholder={t('Book title', 'किताब का नाम', 'पुस्तकाचे नाव')}
                     maxLength={300}
                   />
                 </View>
                 <View style={{ gap: 5 }}>
                   <Text style={ui.label}>
-                    Author <Text style={ui.small}>(optional)</Text>
+                    {t('Author', 'लेखक', 'लेखक')}{' '}
+                    <Text style={ui.small}>{t('(optional)', '(वैकल्पिक)', '(ऐच्छिक)')}</Text>
                   </Text>
                   <Field
                     value={author}
                     onChangeText={setAuthor}
-                    placeholder="Author’s name"
+                    placeholder={t('Author’s name', 'लेखक का नाम', 'लेखकाचे नाव')}
                     maxLength={200}
                   />
                 </View>
@@ -246,7 +294,7 @@ export function CoverEditor({
 
             {/* Color Palettes */}
             <View style={{ gap: 8 }}>
-              <Text style={ui.label}>Cover color</Text>
+              <Text style={ui.label}>{t('Cover color', 'कवर का रंग', 'मुखपृष्ठाचा रंग')}</Text>
               <View style={styles.swatchGrid}>
                 {coverColorIds.map((id) => {
                   const p = coverPalettes[id];
@@ -255,7 +303,7 @@ export function CoverEditor({
                     <TactilePress
                       key={id}
                       accessibilityRole="radio"
-                      accessibilityLabel={`${p.label} cover color`}
+                      accessibilityLabel={`${labels[p.label] ?? p.label} cover color`}
                       accessibilityState={{ checked: active }}
                       onPress={() => {
                         setImage(undefined);
@@ -268,7 +316,9 @@ export function CoverEditor({
                       ]}
                     >
                       <View style={[styles.swatchDot, { backgroundColor: p.accent }]} />
-                      <Text style={[styles.swatchLabel, { color: p.ink }]}>{p.label}</Text>
+                      <Text style={[styles.swatchLabel, { color: p.ink }]}>
+                        {labels[p.label] ?? p.label}
+                      </Text>
                       {active && (
                         <View style={[styles.checkBadge, { backgroundColor: p.ink }]}>
                           <Check size={11} color={p.bg} strokeWidth={3} />
@@ -282,7 +332,7 @@ export function CoverEditor({
 
             {/* Pattern Styles */}
             <View style={{ gap: 8 }}>
-              <Text style={ui.label}>Cover style</Text>
+              <Text style={ui.label}>{t('Cover style', 'कवर की शैली', 'मुखपृष्ठाची शैली')}</Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -294,16 +344,13 @@ export function CoverEditor({
                     <TactilePress
                       key={id}
                       accessibilityRole="radio"
-                      accessibilityLabel={`${coverPatternLabels[id]} style`}
+                      accessibilityLabel={`${labels[coverPatternLabels[id]] ?? coverPatternLabels[id]} style`}
                       accessibilityState={{ checked: active }}
                       onPress={() => {
                         setImage(undefined);
                         setPattern(id);
                       }}
-                      style={[
-                        styles.patternCard,
-                        active && styles.patternCardActive,
-                      ]}
+                      style={[styles.patternCard, active && styles.patternCardActive]}
                     >
                       <BookCover
                         title={title || initialTitle}
@@ -312,7 +359,7 @@ export function CoverEditor({
                         compact
                       />
                       <Text style={[styles.patternLabel, active && { color: c.forest }]}>
-                        {coverPatternLabels[id]}
+                        {labels[coverPatternLabels[id]] ?? coverPatternLabels[id]}
                       </Text>
                     </TactilePress>
                   );
@@ -322,12 +369,12 @@ export function CoverEditor({
           </ScrollView>
 
           <TactilePress
-            accessibilityLabel="Save book cover"
+            accessibilityLabel={t('Save book cover', 'कवर सहेजें', 'मुखपृष्ठ जतन करा')}
             disabled={saving || encoding || (editDetails && !title.trim())}
             onPress={() =>
               onSave({
                 title: (editDetails ? title : initialTitle).trim(),
-                author: (editDetails ? author : initialAuthor ?? '').trim() || undefined,
+                author: (editDetails ? author : (initialAuthor ?? '')).trim() || undefined,
                 cover: { color, pattern, ...(image ? { image } : {}) },
               })
             }
@@ -338,7 +385,11 @@ export function CoverEditor({
           >
             <Check color={c.paper} size={20} strokeWidth={2.5} />
             <Text style={styles.saveText}>
-              {saving ? 'Saving…' : editDetails ? 'Save changes' : 'Apply cover'}
+              {saving
+                ? t('Saving…', 'सहेज रहे हैं…', 'जतन होत आहे…')
+                : editDetails
+                  ? t('Save changes', 'बदलाव सहेजें', 'बदल जतन करा')
+                  : t('Apply cover', 'कवर लगाएँ', 'मुखपृष्ठ लावा')}
             </Text>
           </TactilePress>
         </Animated.View>
@@ -347,8 +398,12 @@ export function CoverEditor({
       {cropSource && (
         <ImageCropper
           uri={cropSource}
-          title="Frame book cover"
-          subtitle="Crop to match the cover shape."
+          title={t('Frame book cover', 'कवर की सीमा चुनें', 'मुखपृष्ठाची चौकट निवडा')}
+          subtitle={t(
+            'Crop to match the cover shape.',
+            'कवर के आकार के अनुसार काटें।',
+            'मुखपृष्ठाच्या आकारानुसार कापा.',
+          )}
           lockedRatio={COVER_RATIO}
           maxDimension={480}
           compress={0.82}

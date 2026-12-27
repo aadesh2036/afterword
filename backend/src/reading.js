@@ -93,9 +93,11 @@ async function parse(req, signal) {
 
 async function transcribe(req, signal) {
   const lang = language.parse(req.body.language);
-  if (req.file?.buffer.toString('ascii', 4, 8) !== 'ftyp') return { error: 'Record an M4A clip.' };
+  const bytes = req.file?.buffer;
+  const wav = bytes?.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WAVE';
+  if (!wav && bytes?.toString('ascii', 4, 8) !== 'ftyp') return { error: 'Record an M4A or WAV clip.' };
   const form = new FormData();
-  form.set('file', new Blob([req.file.buffer], { type: 'audio/mp4' }), 'voice.m4a');
+  form.set('file', new Blob([bytes], { type: wav ? 'audio/wav' : 'audio/mp4' }), wav ? 'voice.wav' : 'voice.m4a');
   form.set('model', 'saaras:v4');
   form.set('language_code', lang + '-IN');
   form.set('mode', 'transcribe');

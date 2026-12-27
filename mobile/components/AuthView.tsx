@@ -1,3 +1,4 @@
+import { useAppLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
 import { Link } from 'expo-router';
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, LockKeyhole, Mail } from 'lucide-react-native';
@@ -27,17 +28,14 @@ export function AuthView({
   submit,
   back,
 }: Props) {
+  const { t } = useAppLanguage();
   const [visible, setVisible] = useState(false);
   const [trackWidth, setTrackWidth] = useState(0);
   const motion = useSafeMotion();
   const thumbIndex = useSharedValue(signup ? 0 : 1);
 
   useEffect(() => {
-    thumbIndex.value = motion
-      ? withSpring(signup ? 0 : 1, SPRING_TACTILE)
-      : signup
-        ? 0
-        : 1;
+    thumbIndex.value = motion ? withSpring(signup ? 0 : 1, SPRING_TACTILE) : signup ? 0 : 1;
   }, [motion, signup, thumbIndex]);
 
   const thumbWidth = trackWidth > 0 ? (trackWidth - 8) / 2 : 0;
@@ -52,7 +50,7 @@ export function AuthView({
     <Page>
       <Brand>
         <TactilePress
-          accessibilityLabel="Back to welcome"
+          accessibilityLabel={t('Back to welcome', 'स्वागत पृष्ठ पर जाएँ', 'स्वागत पानावर जा')}
           onPress={back}
           style={{
             width: 48,
@@ -68,9 +66,23 @@ export function AuthView({
       </Brand>
 
       <SectionRise style={{ gap: 8, paddingTop: 10 }}>
-        <Heading>{signup ? 'Make room for reading.' : 'Welcome back.'}</Heading>
+        <Heading>
+          {signup
+            ? t('Make room for reading.', 'पढ़ने के लिए समय निकालें।', 'वाचनासाठी वेळ काढा.')
+            : t('Welcome back.', 'फिर से स्वागत है।', 'पुन्हा स्वागत आहे.')}
+        </Heading>
         <Text style={ui.body}>
-          {signup ? 'Create your private book journal.' : 'Sign in to pick up where you left off.'}
+          {signup
+            ? t(
+                'Create your private book journal.',
+                'अपनी निजी रीडिंग डायरी बनाएँ।',
+                'तुमची वैयक्तिक वाचन डायरी तयार करा.',
+              )
+            : t(
+                'Sign in to pick up where you left off.',
+                'जहाँ छोड़ा था वहाँ से शुरू करने के लिए लॉग इन करें।',
+                'वाचन पुढे सुरू ठेवण्यासाठी लॉग इन करा.',
+              )}
         </Text>
       </SectionRise>
 
@@ -100,7 +112,9 @@ export function AuthView({
               style={styles.toggleTab}
             >
               <Text style={[ui.label, { fontSize: 16, color: mode === signup ? c.paper : c.ink }]}>
-                {mode ? 'Create account' : 'Sign in'}
+                {mode
+                  ? t('Create account', 'खाता बनाएँ', 'खाते तयार करा')
+                  : t('Sign in', 'लॉग इन करें', 'लॉग इन करा')}
               </Text>
             </Pressable>
           ))}
@@ -109,7 +123,7 @@ export function AuthView({
 
       <SectionRise delay={95} style={{ gap: 14 }}>
         <View style={{ gap: 8, marginTop: 4 }}>
-          <Text style={ui.label}>Email</Text>
+          <Text style={ui.label}>{t('Email', 'ईमेल', 'ईमेल')}</Text>
           <View style={{ justifyContent: 'center' }}>
             <Field
               value={email}
@@ -127,12 +141,12 @@ export function AuthView({
         </View>
 
         <View style={{ gap: 8 }}>
-          <Text style={ui.label}>Password</Text>
+          <Text style={ui.label}>{t('Password', 'पासवर्ड', 'पासवर्ड')}</Text>
           <View style={{ justifyContent: 'center' }}>
             <Field
               value={password}
               onChangeText={setPassword}
-              placeholder="Password"
+              placeholder={t('Password', 'पासवर्ड', 'पासवर्ड')}
               secureTextEntry={!visible}
               autoComplete={signup ? 'new-password' : 'current-password'}
               maxLength={256}
@@ -145,7 +159,11 @@ export function AuthView({
             </View>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel={visible ? 'Hide password' : 'Show password'}
+              accessibilityLabel={
+                visible
+                  ? t('Hide password', 'पासवर्ड छिपाएँ', 'पासवर्ड लपवा')
+                  : t('Show password', 'पासवर्ड दिखाएँ', 'पासवर्ड दाखवा')
+              }
               style={{ position: 'absolute', right: 2, padding: 14 }}
               onPress={() => setVisible(!visible)}
             >
@@ -170,20 +188,34 @@ export function AuthView({
                   ]}
                 >
                   {passwordReady
-                    ? 'Great length — ready to go'
-                    : `${password.length} / 15 characters minimum`}
+                    ? t(
+                        'Great length — ready to go',
+                        'पासवर्ड की लंबाई सही है',
+                        'पासवर्डची लांबी योग्य आहे',
+                      )
+                    : t(
+                        `${password.length} / 15 characters minimum`,
+                        `${password.length} / कम से कम 15 अक्षर`,
+                        `${password.length} / किमान 15 अक्षरे`,
+                      )}
                 </Text>
               </View>
             </View>
           ) : (
-            <Text style={ui.small}>Use at least 15 characters.</Text>
+            <Text style={ui.small}>
+              {t('Use at least 15 characters.', 'कम से कम 15 अक्षर लिखें।', 'किमान 15 अक्षरे लिहा.')}
+            </Text>
           )}
         </View>
       </SectionRise>
 
       <SectionRise delay={140} style={{ gap: 8 }}>
         <Button
-          title={signup ? 'Create account' : 'Sign in'}
+          title={
+            signup
+              ? t('Create account', 'खाता बनाएँ', 'खाते तयार करा')
+              : t('Sign in', 'लॉग इन करें', 'लॉग इन करा')
+          }
           onPress={submit}
           icon={<ArrowRight size={21} color={c.paper} />}
         />
