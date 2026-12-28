@@ -1,4 +1,6 @@
+import { throttle, capacity } from './guards.js';
 import { connectionRoutes, schedule } from './connections.js';
+import { recallRoutes } from './recall.js';
 import { languages } from './languages.js';
 import { readingRoutes } from './reading.js';
 import { wordLibraryRoutes } from './vocab.js';
@@ -66,10 +68,14 @@ export function allowTransport(req, { production = false, allowLanHttp = false }
 
 export function createApp({ production = false, allowLanHttp = false, corsOrigins } = {}) {
   const app = express();
+  app.locals.production = production;
   app.disable('x-powered-by');
   if (production) app.set('trust proxy', 'loopback');
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
+  if (production) {
+    app.use(throttle(180), throttle(1200, () => 'server'));
+  }
   const configuredOrigins = new Set(
     (corsOrigins ?? (process.env.CORS_ORIGINS || '').split(','))
       .map((origin) => origin.trim().replace(/\/+$/, ''))
@@ -89,6 +95,7 @@ export function createApp({ production = false, allowLanHttp = false, corsOrigin
         res.set('Access-Control-Allow-Headers', 'Authorization,Content-Type');
         res.set('Access-Control-Max-Age', '86400');
       }
+      if (!allowed && production) return res.sendStatus(403);
       if (req.method === 'OPTIONS') return res.sendStatus(allowed ? 204 : 403);
     }
     next();
@@ -103,14 +110,25 @@ export function createApp({ production = false, allowLanHttp = false, corsOrigin
     res.set('Cache-Control', 'no-store');
     next();
   });
-  app.use(express.json({ limit: '128kb' }));
+  if (production) app.use(capacity(64));
+  app.use(express.json({ limit: '128kb', inflate: false }));
   app.get('/health', (req, res) => {
     const ready = mongoose.connection.readyState === 1;
     res.status(ready ? 200 : 503).json({ ready });
   });
-  app.use('/auth', authRoutes());
+  app.use('/auth', authRoutes(production));
   app.use(authenticate);
+  if (production) {
+    const owner = req => String(req.owner);
+    app.use(throttle(90, owner));
+    const writes = throttle(40, owner);
+    app.use((req, res, next) => req.method === 'GET' ? next() : writes(req, res, next));
+    app.use('/reading', throttle(24, owner), capacity(8, 2));
+    app.use('/reading/parse', throttle(4, owner), capacity(2, 1));
+    app.use('/reading/suggestions', throttle(3, owner));
+  }
   connectionRoutes(app);
+  recallRoutes(app, schedule);
   app.use('/reading', readingRoutes());
   app.use('/words', wordLibraryRoutes());
 
@@ -202,6 +220,7 @@ export function createApp({ production = false, allowLanHttp = false, corsOrigin
       if (existing) return { status: 200, item: existing };
       const item = await new Item({
         ...data, owner, book,
+        recallState: data.kind === 'reflection' ? 'extracting' : undefined,
         discovery: data.kind === 'reflection' ? 'pending' : undefined,
       }).save({ session });
       return { status: 201, item };
@@ -234,6 +253,9 @@ export function createApp({ production = false, allowLanHttp = false, corsOrigin
     item.set({ prompt: undefined, dueOn: null, stage: 0 });
     if (item.kind === 'reflection') {
       item.set({ discovery: 'pending', insight: undefined, started: undefined });
+      item.set({ recallState: 'extracting', recallCards: undefined, recallStarted: undefined });
+      item.markModified('recallCards');
+      item.markModified('recallStarted');
       item.markModified('insight');
       item.markModified('started');
     }

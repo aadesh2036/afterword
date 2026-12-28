@@ -2,11 +2,13 @@ import mongoose from 'mongoose';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { Item, Connection, Book } from './models.js';
+import { billingOwner } from './budget.js';
+import { cardInstructions, generatedCards, processRecall } from './recall.js';
 import { sarvam } from './reading.js';
 
 const line = (n) => z.string().trim().min(1).max(n);
 const tags = z.array(line(60).toLowerCase()).min(1).max(6);
-const insightSchema = z.strictObject({ text: line(450), concepts: tags, keywords: tags });
+const insightSchema = z.object({ text: line(450), concepts: tags, keywords: tags });
 const linksSchema = z.strictObject({
   links: z
     .array(
@@ -25,9 +27,10 @@ async function chat(instructions, input, schema) {
   if (!process.env.SARVAM_API_KEY) throw Error('Missing key');
   const response = await sarvam('/v2/chat/completions', AbortSignal.timeout(45000), {
     model: 'sarvam-105b',
-    reasoning_effort: 'low',
+    // The V2 API treats null as the default. 'none' leaves the output budget for JSON.
+    reasoning_effort: 'none',
     temperature: 0.15,
-    max_tokens: 3000,
+    max_tokens: 1800,
     messages: [
       {
         role: 'system',
@@ -38,18 +41,31 @@ async function chat(instructions, input, schema) {
       { role: 'user', content: JSON.stringify(input) },
     ],
   });
+  if (response.choices[0].finish_reason === 'length') throw Error('Incomplete JSON');
   const json = response.choices[0].message.content
     .trim()
     .replace(/^\x60{3}(?:json)?|\x60{3}$/gi, '');
   return schema.parse(JSON.parse(json));
 }
 
-async function analyze(item) {
-  const insight = await chat(
-    'Extract the central learning as a concise standalone first-person insight in the language of the reflection. Preserve uncertainty. No outside claims. Return {"text":"...","concepts":["theme"],"keywords":["term"]}. Use 1-6 short lowercase English tags per list for multilingual matching.',
+async function analyze(item, claim) {
+  const extracting = item.recallState === 'extracting';
+  const output = await chat(
+    'Extract the central learning as a concise standalone first-person insight in the language ' +
+      'of the reflection. Preserve uncertainty. No outside claims. Use 1-6 short English ' +
+      'tags per list for multilingual matching. Return a single JSON object with these fields: ' +
+      '"text" (insight, up to 450 characters), "concepts" (array of themes), "keywords" (array of terms). ' +
+      (extracting ? cardInstructions : ''),
     { reflection: item.approved?.note || item.original },
-    insightSchema,
+    z.record(z.string(), z.unknown()),
   );
+  if (extracting) {
+    const saved = await Item.updateOne(
+      { ...claim, recallState: 'extracting' }, generatedCards(output), { timestamps: false },
+    );
+    if (!saved.matchedCount) throw Error('Superseded');
+  }
+  const insight = insightSchema.parse(output);
   try {
     const result = await sarvam('/v2/embeddings', AbortSignal.timeout(12000), {
       model: 'embeddinggemma-2',
@@ -169,7 +185,7 @@ async function processOne(item) {
   const claim = { owner, _id, __v, started, discovery: 'processing' };
   try {
     if (!item.insight) {
-      item.insight = await analyze(item);
+      item.insight = await analyze(item, claim);
       if (
         !(await Item.updateOne(claim, { insight: item.insight }, { timestamps: false }))
           .matchedCount
@@ -207,43 +223,47 @@ async function processOne(item) {
       }
     });
   } catch {
+    await Item.updateOne(
+      { ...claim, recallState: 'extracting' }, { recallState: 'failed' }, { timestamps: false },
+    );
     await Item.updateOne(claim, { discovery: 'failed' }, { timestamps: false });
   }
 }
 
-// Catch a save that races the final empty findOneAndUpdate.
+// One worker per reader, at most three in flight. Rotate readers between jobs
+// so an old journal cannot block every new save. The actual claims live in Mongo.
 const running = new Set();
-const wake = new Set();
+const waiting = new Map();
 const stale = () => ({ discovery: 'processing', started: { $lt: new Date(Date.now() - 180000) } });
 export function schedule(owner) {
-  const key = String(owner);
-  if (running.has(key)) {
-    wake.add(key);
-    return;
-  }
-  running.add(key);
-  setImmediate(async () => {
-    try {
-      for (;;) {
-        wake.delete(key);
+  waiting.set(String(owner), owner);
+  setImmediate(drain);
+}
+
+function drain() {
+  for (const [key, owner] of waiting) {
+    if (running.size >= 3) break;
+    if (running.has(key)) continue;
+    waiting.delete(key);
+    running.add(key);
+    billingOwner.run(owner, async () => {
+      try {
         const item = await Item.findOneAndUpdate(
           { owner, kind: 'reflection', discovery: 'pending' },
           { discovery: 'processing', started: new Date() },
           { sort: { _id: 1 }, returnDocument: 'after', timestamps: false },
-        ).select('owner book original approved.note __v +insight +started +legacy');
-        if (!item) {
-          if (wake.has(key)) continue;
-          break;
-        }
-        await processOne(item);
+        ).select('owner book original approved.note __v +insight +started +legacy +recallState');
+        if (item) await processOne(item);
+        else if (!await processRecall(owner, chat)) return;
+        waiting.set(key, owner);
+      } catch {
+        console.warn('Discovery interrupted');
+      } finally {
+        running.delete(key);
+        setImmediate(drain);
       }
-    } catch {
-      console.warn('Discovery interrupted');
-    } finally {
-      running.delete(key);
-      wake.delete(key);
-    }
-  });
+    });
+  }
 }
 
 export function connectionRoutes(app) {

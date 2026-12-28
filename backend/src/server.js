@@ -1,6 +1,7 @@
 import { attachLiveVoice } from './live.js';
 import mongoose from 'mongoose';
 import { createApp } from './app.js';
+import { initializeBudget } from './budget.js';
 import { ensureIndexes } from './models.js';
 
 const uri = process.env.MONGODB_URI?.trim();
@@ -21,12 +22,16 @@ try {
     throw new Error('Replica set required');
   }
   await ensureIndexes();
+  await initializeBudget();
   const allowLanHttp = !production && process.env.ALLOW_LAN_HTTP === 'true';
   const app = createApp({ production, allowLanHttp });
   const server = app.listen(port, production ? '127.0.0.1' : '0.0.0.0', () => {
     console.log('afterword API listening on port', port);
     if (allowLanHttp) console.log('Trusted LAN development HTTP enabled');
   });
+  server.headersTimeout = 15000;
+  server.requestTimeout = 60000;
+  server.maxRequestsPerSocket = 500;
   const stopVoice = attachLiveVoice(server, { production, allowLanHttp });
   function stop() {
     stopVoice();

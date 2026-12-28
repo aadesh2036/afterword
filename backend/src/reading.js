@@ -1,3 +1,4 @@
+import { paidFetch, BudgetError } from './budget.js';
 import { issueTicket } from './dictationTicket.js';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -16,7 +17,7 @@ const media = multer({ limits: { fileSize: 4 * 1024 * 1024, fields: 1, fieldSize
 
 export async function sarvam(path, signal, body, headers = {}) {
   const form = body instanceof FormData;
-  const response = await fetch('https://api.sarvam.ai' + path, {
+  const response = await paidFetch(path, {
     method: body ? 'POST' : 'GET',
     signal,
     headers: {
@@ -97,6 +98,14 @@ async function transcribe(req, signal) {
   const bytes = req.file?.buffer;
   const wav = bytes?.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WAVE';
   if (!wav && bytes?.toString('ascii', 4, 8) !== 'ftyp') return { error: 'Record an M4A or WAV clip.' };
+  // The deployed browser records fixed-format 16 kHz mono PCM. Bound duration
+  // from actual bytes and reject compressed or inconsistent containers.
+  if (req.app.locals.production && (!wav || bytes.length < 46 ||
+      bytes.length > 44 + 32000 * 60 || bytes.length % 2 ||
+      bytes.readUInt32LE(4) !== bytes.length - 8 ||
+      bytes.subarray(8, 40).toString('hex') !== '57415645666d74201000000001000100803e0000007d00000200100064617461' ||
+      bytes.readUInt32LE(40) !== bytes.length - 44))
+    return { error: 'Record up to one minute of browser audio.' };
   const form = new FormData();
   form.set('file', new Blob([bytes], { type: wav ? 'audio/wav' : 'audio/mp4' }), wav ? 'voice.wav' : 'voice.m4a');
   form.set('model', 'saaras:v4');
@@ -263,6 +272,7 @@ export function readingRoutes() {
         res.status(data.error ? 400 : 200).json(data);
       } catch (error) {
         if (res.headersSent) return res.end('{"error":"Reply interrupted. Please retry."}\n');
+        if (error instanceof BudgetError) return res.status(402).json({ error: error.message });
         if (error instanceof z.ZodError) return next(error);
         if (error instanceof ProviderError || error.isProviderError) return res.status(502).json({ error: error.message });
         res

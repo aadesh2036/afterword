@@ -1,5 +1,6 @@
 import { PageGuide } from './components/PageGuide';
-import { Connections } from './components/Connections';
+import { JournalView } from './components/JournalView';
+import { RecallView } from './components/RecallView';
 import { Walkthrough } from './components/Walkthrough';
 import { useAppLanguage, AppLanguageButton } from './i18n';
 import { Brand } from './components/Brand';
@@ -33,7 +34,7 @@ import type { BookCoverData } from './lib/covers';
 import { BookCover } from './components/BookCover';
 import { CoverEditorModal } from './components/CoverEditorModal';
 import { DiscoverModal } from './components/DiscoverModal';
-import { Dashboard, JournalView, LibraryView, RecallView } from './components/MainViews';
+import { Dashboard, LibraryView } from './components/MainViews';
 import { ReadingModal } from './components/ReadingModal';
 import { WelcomeAuth } from './components/WelcomeAuth';
 import { WordBubble, WordLibraryModal } from './components/WordTools';
@@ -565,21 +566,20 @@ export function App() {
             onOpenDiscover={() => setDiscoverOpen(true)}
           />
         ) : tab === 'Journal' ? (
-          <>
-            <JournalView
-              book={book}
-              entries={data.entries}
-              onReflect={() => setMode('direct')}
-              onOpenEntry={setSelectedEntry}
-            />
-            <Connections token={data.token} />
-          </>
-        ) : (
-          <RecallView
-            key={data.entries.length}
+          <JournalView
+            key={book._id + (data.entries[0]?._id ?? '')}
+            token={data.token}
+            book={book}
             entries={data.entries}
             onReflect={() => setMode('direct')}
             onOpenEntry={setSelectedEntry}
+          />
+        ) : (
+          <RecallView
+            key={book._id}
+            token={data.token}
+            book={book}
+            onReflect={() => setMode('direct')}
           />
         )}
       </main>

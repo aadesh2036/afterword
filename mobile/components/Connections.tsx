@@ -3,7 +3,7 @@ import { useAppLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
 import { request, type Entry } from '../services/journal';
 import { Modal, Text, View } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { TactilePress } from './Motion';
 import { Page, ui, palette as c } from './JournalUI';
 import { EntryDetails } from './LibraryViews';
@@ -21,9 +21,9 @@ type Feed = { cards: Card[]; retry: boolean; pending: boolean };
 
 function useConnections(token: string) {
   const [feed, setFeed] = useState<Feed>();
-  const [index, setIndex] = useState(0);
+  const { t } = useAppLanguage();
   const [original, setOriginal] = useState<{ source: Source; entry: Entry }>();
-  const [error, setError] = useState('');
+  const [error, setError] = useState(false);
   const [revision, refresh] = useState(0);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,7 +38,7 @@ function useConnections(token: string) {
         setPaused(result.pending && attempt >= 18);
         if (result.pending && attempt < 18) timer = setTimeout(() => load(attempt + 1), 5000);
       } catch {
-        if (active) setError('Could not refresh connections.');
+        if (active) setError(true);
       }
     }
     void load(0);
@@ -47,24 +47,23 @@ function useConnections(token: string) {
       clearTimeout(timer);
     };
   }, [token, revision]);
-  const cards = feed?.cards ?? [];
-  const card = cards[index % cards.length];
-  async function act(action: Source | 'retry' | 'dismiss' | 'refresh') {
+
+  async function act(action: Source | 'retry' | 'refresh' | { dismiss: string }) {
     if (busy) return;
     setBusy(true);
-    setError('');
+    setError(false);
     try {
-      if (typeof action === 'object') {
+      if (typeof action === 'object' && 'id' in action) {
         const entry = await request<Entry>('/books/' + action.book + '/items/' + action.id, token);
         setOriginal({ entry, source: action });
       } else {
-        if (action === 'dismiss')
-          await request('/connections/' + card._id, token, undefined, 'DELETE');
+        if (typeof action === 'object')
+          await request('/connections/' + action.dismiss, token, undefined, 'DELETE');
         if (action === 'retry') await request('/connections/retry', token, {});
         refresh((v) => v + 1);
       }
     } catch {
-      setError('Could not open or update this connection.');
+      setError(true);
     } finally {
       setBusy(false);
     }
@@ -72,17 +71,15 @@ function useConnections(token: string) {
   return {
     canRefresh: !!error || paused,
     feed,
-    card,
     original,
-    error,
+    error: error && t('Could not update connections.', 'संबंध नहीं खुले।', 'धागे उघडले नाहीत.'),
     act,
     busy,
     close: () => setOriginal(undefined),
-    next: () => setIndex((i) => (i + 1) % cards.length),
   };
 }
 
-export function Connections({ token }: { token: string }) {
+export function Connections({ token, bookId }: { token: string; bookId: string }) {
   const { t } = useAppLanguage();
   const labels = {
     shared: t('Shared idea', 'समान विचार', 'समान विचार'),
@@ -90,8 +87,15 @@ export function Connections({ token }: { token: string }) {
     complement: t('Complementary ideas', 'पूरक विचार', 'पूरक विचार'),
     application: t('Idea in practice', 'विचार का उपयोग', 'विचाराचा वापर'),
   };
-  const { canRefresh, feed, card, original, error, act, busy, close, next } = useConnections(token);
-  if (!feed && !error) return null;
+  const { canRefresh, feed, original, error, act, busy, close } = useConnections(token);
+  const [expanded, setExpanded] = useState<string | null>();
+  const priority = (card: Card) => Number(card.pair.some((source) => source.book === bookId));
+  const cards = [...(feed?.cards ?? [])].sort((a, b) => priority(b) - priority(a));
+  const opened = expanded === undefined ? cards[0]?._id : expanded;
+  if (!feed && !error)
+    return (
+      <Text style={ui.small}>{t('Loading connections…', 'संबंध खुल रहे हैं…', 'धागे उघडत आहेत…')}</Text>
+    );
   return (
     <View style={{ gap: 10, marginTop: 8 }}>
       <View style={ui.row}>
@@ -100,62 +104,82 @@ export function Connections({ token }: { token: string }) {
           {t('Connections', 'विचारों के बीच संबंध', 'विचारांचे धागे')}
         </Text>
       </View>
-      {card ? (
-        <View style={[ui.panel, { backgroundColor: '#E8EEDC', gap: 14 }]}>
-          <Text style={ui.eyebrow}>{labels[card.relation]}</Text>
-          <Text style={[ui.title, { fontSize: 22, lineHeight: 28 }]}>{card.title}</Text>
-          {card.pair.map((s) => (
-            <TactilePress
-              key={s.id}
-              disabled={busy}
-              accessibilityHint="Open original reflection"
-              onPress={() => act(s)}
-              style={[ui.panel, { padding: 13, gap: 6 }]}
-            >
-              <View style={ui.row}>
-                <Text style={[ui.label, { flex: 1, fontSize: 16 }]}>{s.title}</Text>
-                <ChevronRight color={c.forest} size={18} />
-              </View>
-              <Text style={ui.body}>{s.text}</Text>
-            </TactilePress>
-          ))}
-          <Text style={ui.prose}>{card.explanation}</Text>
-          {!!card.question && (
-            <Text style={[ui.italic, { fontSize: 17, lineHeight: 25 }]}>{card.question}</Text>
-          )}
-          <View style={[ui.row, { justifyContent: 'space-between' }]}>
-            <TactilePress
-              disabled={busy}
-              onPress={() => act('dismiss')}
-              style={{ minHeight: 48, justifyContent: 'center' }}
-            >
-              <Text style={ui.small}>{t('Dismiss', 'हटाएँ', 'बाजूला ठेवा')}</Text>
-            </TactilePress>
-            {feed && feed.cards.length > 1 && (
-              <TactilePress onPress={next} style={[ui.row, { minHeight: 48 }]}>
-                <Text style={ui.label}>{t('Next', 'अगला', 'पुढे')}</Text>
-                <ChevronRight size={18} color={c.forest} />
-              </TactilePress>
-            )}
-          </View>
-        </View>
-      ) : (
-        !error && (
-          <Text style={ui.small}>
-            {feed?.pending
-              ? t(
-                  'Looking for links across your books…',
-                  'किताबों में संबंध खोज रहे हैं…',
-                  'पुस्तकांमधले दुवे शोधत आहोत…',
-                )
-              : t(
-                  'When ideas from different books connect, you’ll find them here.',
-                  'अलग-अलग किताबों के विचारों का संबंध यहाँ दिखेगा।',
-                  'वेगवेगळ्या पुस्तकांतील विचारांचे दुवे इथे दिसतील.',
+      {cards.length
+        ? cards.map((card) => {
+            const open = opened === card._id;
+            const Arrow = open ? ChevronDown : ChevronRight;
+            return (
+              <View key={card._id} style={[ui.panel, open && { backgroundColor: c.mist }]}>
+                <TactilePress
+                  onPress={() => setExpanded(open ? null : card._id)}
+                  accessibilityState={{ expanded: open }}
+                  style={ui.row}
+                >
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <Text style={ui.eyebrow}>{labels[card.relation]}</Text>
+                    <Text style={ui.label}>{card.title}</Text>
+                    {!open && (
+                      <Text style={ui.small}>{card.pair.map((s) => s.title).join(' · ')}</Text>
+                    )}
+                  </View>
+                  <Arrow size={20} color={c.forest} />
+                </TactilePress>
+                {open && (
+                  <>
+                    {card.pair.map((s) => (
+                      <TactilePress
+                        key={s.id}
+                        disabled={busy}
+                        accessibilityHint={t(
+                          'Open original reflection',
+                          'मूल विचार खोलें',
+                          'मूळ विचार उघडा',
+                        )}
+                        onPress={() => act(s)}
+                        style={[ui.panel, { padding: 13, gap: 6 }]}
+                      >
+                        <View style={ui.row}>
+                          <Text style={[ui.label, { flex: 1, fontSize: 16 }]}>{s.title}</Text>
+                          <ChevronRight color={c.forest} size={18} />
+                        </View>
+                        <Text style={ui.body}>{s.text}</Text>
+                      </TactilePress>
+                    ))}
+                    <Text style={ui.prose}>{card.explanation}</Text>
+                    {!!card.question && (
+                      <Text style={[ui.italic, { fontSize: 17, lineHeight: 25 }]}>
+                        {card.question}
+                      </Text>
+                    )}
+                    <View style={[ui.row, { justifyContent: 'space-between' }]}>
+                      <TactilePress
+                        disabled={busy}
+                        onPress={() => act({ dismiss: card._id })}
+                        style={{ minHeight: 48, justifyContent: 'center' }}
+                      >
+                        <Text style={ui.small}>{t('Dismiss', 'हटाएँ', 'बाजूला ठेवा')}</Text>
+                      </TactilePress>
+                    </View>
+                  </>
                 )}
-          </Text>
-        )
-      )}
+              </View>
+            );
+          })
+        : !error && (
+            <Text style={ui.small}>
+              {feed?.pending
+                ? t(
+                    'Looking for links across your books…',
+                    'किताबों में संबंध खोज रहे हैं…',
+                    'पुस्तकांमधले दुवे शोधत आहोत…',
+                  )
+                : t(
+                    'When ideas from different books connect, you’ll find them here.',
+                    'अलग-अलग किताबों के विचारों का संबंध यहाँ दिखेगा।',
+                    'वेगवेगळ्या पुस्तकांतील विचारांचे दुवे इथे दिसतील.',
+                  )}
+            </Text>
+          )}
       {!!error && <Text style={ui.small}>{error}</Text>}
       {(canRefresh || feed?.retry) && (
         <TactilePress

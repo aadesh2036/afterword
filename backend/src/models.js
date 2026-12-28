@@ -48,7 +48,21 @@ const insight = new Schema({
   createdAt: { type: Date, default: Date.now },
 }, { _id: false, strict: 'throw' });
 
+const recallCard = new Schema({
+  question: text(260, true),
+  hint: text(180, true),
+  answer: text(500, true),
+  stage: { type: Number, min: 0, max: 6, default: 0 },
+  dueOn: { type: String, default: null, match: /^\d{4}-\d{2}-\d{2}$/ },
+}, { strict: 'throw' });
+
 const item = new Schema({
+  recallCards: { type: [recallCard], select: false, default: undefined },
+  recallState: {
+    type: String, select: false,
+    enum: ['extracting', 'pending', 'processing', 'done', 'failed'],
+  },
+  recallStarted: { type: Date, select: false },
   connectionRevision: {type:Number,select:false},
   legacy: {type:Boolean,select:false},
   insight: { type: insight, select: false },
@@ -86,6 +100,7 @@ item.index({ owner: 1, book: 1, _id: -1 });
 item.index({ owner: 1, book: 1, kind: 1, _id: -1 });
 item.index({ owner: 1, book: 1, dueOn: 1 });
 
+item.index({ owner: 1, recallState: 1, _id: -1 });
 item.index({ owner: 1, discovery: 1, _id: 1 });
 item.index({ owner: 1, 'insight.concepts': 1 });
 item.index({ owner: 1, 'insight.keywords': 1 });

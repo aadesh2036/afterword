@@ -1,7 +1,9 @@
 import { redeemTicket } from './dictationTicket.js';
 import { WebSocket, WebSocketServer } from 'ws';
 import { allowTransport } from './app.js';
-import { findSession } from './auth.js';
+import { reserve, BudgetError } from './budget.js';
+import { ipKeyGenerator } from 'express-rate-limit';
+import { currentSession, sessionEvents, findSession } from './auth.js';
 import { languages } from './languages.js';
 
 function connectSpeech(language, dictate) {
@@ -26,7 +28,14 @@ function connectSpeech(language, dictate) {
 export function attachLiveVoice(server, options = {}, connect = connectSpeech) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 16000 });
   const readers = new Map();
+  const attempts = new Map();
+  function rotate(owner, digest) {
+    const slot = readers.get(owner);
+    if (slot?.active && slot.digest !== digest) slot.client.terminate();
+  }
+  sessionEvents.on('rotate', rotate);
   const sweep = setInterval(() => {
+    for (const [ip, record] of attempts) if (record.until <= Date.now()) attempts.delete(ip);
     for (const [owner, slot] of readers) {
       if (!slot.active && Date.now() >= slot.reset) readers.delete(owner);
     }
@@ -37,6 +46,20 @@ export function attachLiveVoice(server, options = {}, connect = connectSpeech) {
     socket.on('error', () => socket.destroy());
     try {
       if (!allowTransport(req, options)) return reject('403 Forbidden');
+      if (options.production) {
+        const origin = req.headers.origin;
+        if (origin && !(process.env.CORS_ORIGINS || '').split(',').some(o => o.trim().replace(/\/+$/, '') === origin))
+          return reject('403 Forbidden');
+        // Caddy appends the connecting address at the trusted end.
+        const address = req.headers['x-forwarded-for']?.split(',').at(-1).trim() || req.socket.remoteAddress;
+        const ip = ipKeyGenerator(address);
+        let record = attempts.get(ip);
+        if (!record || record.until <= Date.now()) {
+          record = { count: 0, until: Date.now() + 60000 };
+          attempts.set(ip, record);
+        }
+        if (++record.count > 30 || sockets.clients.size >= 16) return reject('429 Too Many Requests');
+      }
       const [, route, lang] = /^\/reading\/(live|dictate)\/([a-z]{2,3}|auto)$/.exec(req.url) ?? [];
       const dictate = route === 'dictate';
       if (!(dictate && lang === 'auto') && !Object.hasOwn(languages, lang))
@@ -54,15 +77,23 @@ export function attachLiveVoice(server, options = {}, connect = connectSpeech) {
         readers.set(owner, slot);
       }
       if (++slot.count > 15) return reject('429 Too Many Requests');
-      sockets.handleUpgrade(req, socket, head, (client) => {
+      sockets.handleUpgrade(req, socket, head, async (client) => {
         slot.active = true;
+        slot.client = client;
+        slot.digest = session.digest;
         client.once('close', () => {
           slot.active = false;
+          delete slot.client;
+          delete slot.digest;
         });
         client.on('error', () => client.terminate());
         try {
-          relay(client, connect(lang, dictate), dictate);
-        } catch {
+          await reserve(55, owner);
+          if (!await currentSession(session.digest)) return client.terminate();
+          if (client.readyState !== WebSocket.OPEN) return;
+          relay(client, connect(lang, dictate), dictate, owner, session.expiresAt);
+        } catch (error) {
+          if (error instanceof BudgetError) return client.close(1008, 'Review credit limit reached');
           client.close(1011, 'Voice unavailable');
         }
       });
@@ -71,22 +102,45 @@ export function attachLiveVoice(server, options = {}, connect = connectSpeech) {
     }
   });
   return () => {
+    sessionEvents.off('rotate', rotate);
     clearInterval(sweep);
     for (const socket of sockets.clients) socket.terminate();
     sockets.close();
   };
 }
 
-function relay(client, upstream, dictate) {
+function relay(client, upstream, dictate, owner, expiresAt) {
+  let frames = 0;
+  let frameStart = Date.now();
+  let stopped = false;
+  let renewal;
+  let cutoff;
+  // Reserve ahead of each minute. A slow or failed write cannot extend the cutoff.
+  function prepaid(until) {
+    clearTimeout(cutoff);
+    cutoff = setTimeout(() => finish(1008, 'Review credit limit reached'), until - Date.now());
+    renewal = setTimeout(async () => {
+      try {
+        await reserve(55, owner);
+        if (!stopped && Date.now() < until) prepaid(until + 60000);
+      } catch {
+        // Keep the existing hard stop.
+      }
+    }, until - Date.now() - 3000);
+  }
+  prepaid(Date.now() + 60000);
   let draining = false;
   let ready = false;
   let bytes = 0;
   const started = Date.now();
   const timeout = setTimeout(
     () => finish(1000, 'Listening timed out'),
-    dictate ? 30 * 60000 : 90000,
+    Math.min(expiresAt - Date.now(), dictate ? 30 * 60000 : 90000),
   );
   function finish(code, message) {
+    stopped = true;
+    clearTimeout(renewal);
+    clearTimeout(cutoff);
     clearTimeout(timeout);
     if (client.readyState === WebSocket.OPEN) client.close(code, message);
     if (upstream.readyState < WebSocket.CLOSING) upstream.terminate();
@@ -95,6 +149,11 @@ function relay(client, upstream, dictate) {
   upstream.once('error', () => finish(1011, 'Voice unavailable'));
   upstream.once('close', () => finish(1011, 'Voice disconnected'));
   client.on('message', (data, binary) => {
+    if (Date.now() - frameStart >= 1000) {
+      frames = 0;
+      frameStart = Date.now();
+    }
+    if (++frames > 150 || upstream.bufferedAmount > 128000) return finish(1008, 'Slow down');
     if (!ready || upstream.readyState !== WebSocket.OPEN) return;
     if (draining) return;
     if (dictate && !binary && data.toString() === 'end') {

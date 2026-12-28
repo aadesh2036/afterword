@@ -1,7 +1,8 @@
 import { PageGuide } from './PageGuide';
 import { useAppLanguage, AppLanguageButton } from '../i18n';
-import { useState } from 'react';
-import { Text, TouchableOpacity, View, StyleSheet } from 'react-native';
+import { useState, type ReactNode } from 'react';
+import { localDate } from '../utils/localDate';
+import { Text, TouchableOpacity, View, StyleSheet, Modal, FlatList } from 'react-native';
 import {
   ArrowLeft,
   BookOpen,
@@ -9,6 +10,7 @@ import {
   CalendarDays,
   Check,
   ChevronRight,
+  ChevronDown,
   List,
   LogOut,
   PenLine,
@@ -341,43 +343,155 @@ export function CreateBook({
   );
 }
 
+function JournalDate({
+  dates,
+  onChange,
+  value,
+}: {
+  dates: string[];
+  onChange: (date: string) => void;
+  value: string;
+}) {
+  const { t, locale } = useAppLanguage();
+  const [show, setShow] = useState(false);
+  const [query, setQuery] = useState('');
+  const format = (date: string) =>
+    new Date(date + 'T12:00:00').toLocaleDateString(locale, {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  const filtered = dates.filter((date) =>
+    [date, date.split('-').reverse().join('/'), format(date)].some((label) =>
+      label.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+  );
+  const title = t('Find by date', 'तारीख से खोजें', 'तारखेनुसार शोधा');
+  return (
+    <>
+      <View style={ui.row}>
+        <TactilePress
+          style={[ui.row, { flex: 1, minHeight: 44 }]}
+          onPress={() => {
+            setQuery('');
+            setShow(true);
+          }}
+        >
+          <CalendarDays color={c.forest} size={19} />
+          <Text style={ui.label}>{value ? format(value) : title}</Text>
+          <ChevronDown color={c.forest} size={18} />
+        </TactilePress>
+        {!!value && (
+          <TactilePress
+            onPress={() => onChange('')}
+            hitSlop={12}
+            accessibilityLabel={t('Clear date', 'तारीख हटाएँ', 'तारीख काढा')}
+          >
+            <X size={20} color={c.forest} />
+          </TactilePress>
+        )}
+      </View>
+      <Modal visible={show} animationType="slide" transparent onRequestClose={() => setShow(false)}>
+        <View style={{ flex: 1, backgroundColor: '#12231270', justifyContent: 'flex-end' }}>
+          <View style={[ui.panel, { height: '80%', paddingBottom: 36 }]}>
+            <View style={ui.row}>
+              <Text style={[ui.label, { flex: 1 }]}>{title}</Text>
+              <TactilePress
+                onPress={() => setShow(false)}
+                hitSlop={12}
+                accessibilityLabel={t('Close', 'बंद करें', 'बंद करा')}
+              >
+                <X size={22} color={c.forest} />
+              </TactilePress>
+            </View>
+            <Field
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t(
+                'Month, year or DD/MM/YYYY',
+                'महीना, साल या DD/MM/YYYY',
+                'महिना, वर्ष किंवा DD/MM/YYYY',
+              )}
+            />
+            <FlatList
+              data={filtered}
+              keyExtractor={(date) => date}
+              keyboardShouldPersistTaps="handled"
+              ListEmptyComponent={
+                <Text style={ui.small}>
+                  {t('No entries', 'कोई परिणाम नहीं', 'नोंदी सापडल्या नाहीत')}
+                </Text>
+              }
+              renderItem={({ item }) => (
+                <TactilePress
+                  onPress={() => {
+                    onChange(item);
+                    setShow(false);
+                  }}
+                  style={[ui.row, { minHeight: 54, borderBottomWidth: 1, borderColor: c.line }]}
+                >
+                  <Text style={[ui.body, { flex: 1 }]}>{format(item)}</Text>
+                  {value === item && <Check size={18} color={c.forest} />}
+                </TactilePress>
+              )}
+            />
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
 export function JournalEntries({
   book,
   entries,
   reflect,
   open,
   editCover,
+  connections,
 }: {
   book: Book;
   entries: Entry[];
   reflect: () => void;
   open: (entry: Entry) => void;
   editCover?: () => void;
+  connections: ReactNode;
 }) {
-  const { t } = useAppLanguage();
+  const { t, locale } = useAppLanguage();
   const [query, setQuery] = useState('');
+  const [links, showLinks] = useState(false);
+  const [date, setDate] = useState('');
+  const [count, setCount] = useState(5);
+  const [expanded, setExpanded] = useState<string | null>();
   const trimmed = query.trim().toLowerCase();
-  const filtered = trimmed
-    ? entries.filter((entry) =>
-        [entry.approved?.note, entry.original, entry.passage, entry.chapter]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase()
-          .includes(trimmed),
-      )
-    : entries;
-
+  const chapters = book.organization === 'chapter';
   const groups = new Map<string, Entry[]>();
-  for (const entry of filtered) {
-    const label =
-      entry.chapter ||
-      new Date(entry.createdAt).toLocaleDateString(undefined, {
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric',
-      });
-    groups.set(label, [...(groups.get(label) ?? []), entry]);
+  const dates = new Set<string>();
+  for (const entry of entries) {
+    const day = localDate(new Date(entry.createdAt));
+    dates.add(day);
+    if (!chapters && date && day !== date) continue;
+    if (
+      trimmed &&
+      ![entry.approved?.note, entry.original, entry.passage, entry.chapter].some((value) =>
+        value?.toLowerCase().includes(trimmed),
+      )
+    )
+      continue;
+    const key = chapters ? entry.chapter?.trim() || '' : day;
+    const group = groups.get(key) ?? [];
+    group.push(entry);
+    groups.set(key, group);
   }
+  const sections = [...groups.keys()].sort((a, b) =>
+    chapters
+      ? a && b
+        ? a.localeCompare(b, locale, { numeric: true })
+        : Number(!a) - Number(!b)
+      : b.localeCompare(a),
+  );
+  const visible = chapters || trimmed || date ? sections : sections.slice(0, count);
+  const opened = expanded === undefined ? visible[0] : expanded;
   return (
     <>
       <Heading>{t('Your journal', 'आपकी डायरी', 'तुमची डायरी')}</Heading>
@@ -398,89 +512,168 @@ export function JournalEntries({
         icon={<PenLine color={c.paper} size={21} />}
         onPress={reflect}
       />
-      {entries.length >= 3 && (
-        <View style={styles.searchWrap}>
-          <Field
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t(
-              'Search reflections or passages',
-              'विचार या अंश खोजें',
-              'विचार किंवा उतारे शोधा',
-            )}
-            style={{ paddingLeft: 44, paddingRight: query ? 44 : 16, minHeight: 48 }}
-          />
-          <View pointerEvents="none" style={styles.searchIcon}>
-            <Search color={c.secondary} size={18} />
-          </View>
-          {!!query && (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel={t('Clear search', 'खोज हटाएँ', 'शोध पुसा')}
-              onPress={() => setQuery('')}
-              style={styles.clearIcon}
-            >
-              <X color={c.secondary} size={18} />
-            </TouchableOpacity>
-          )}
-        </View>
-      )}
-      {!groups.size && (
-        <SectionRise>
-          <View style={[ui.panel, { alignItems: 'center', paddingVertical: 30, gap: 10 }]}>
-            <View style={styles.roundIcon}>
-              <NotebookText color={c.forest} size={26} />
-            </View>
+      <View style={[ui.row, { backgroundColor: c.mist, borderRadius: 18, padding: 4, gap: 4 }]}>
+        {[false, true].map((isLinks) => (
+          <TactilePress
+            key={String(isLinks)}
+            onPress={() => showLinks(isLinks)}
+            accessibilityState={{ selected: isLinks === links }}
+            style={{
+              flex: 1,
+              minHeight: 48,
+              borderRadius: 14,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: isLinks === links ? c.paper : 'transparent',
+            }}
+          >
             <Text style={ui.label}>
-              {trimmed
-                ? t('No matching entries', 'कोई परिणाम नहीं', 'नोंदी सापडल्या नाहीत')
-                : t('A fresh page', 'एक नया पन्ना', 'नवे पान')}
+              {isLinks ? t('Connections', 'संबंध', 'धागे') : t('Reflections', 'विचार', 'विचार')}
             </Text>
-            <Text style={[ui.body, { textAlign: 'center' }]}>
-              {trimmed
-                ? t(
-                    'Try a different keyword or clear the search.',
-                    'दूसरा शब्द खोजें या खोज हटाएँ।',
-                    'दुसरा शब्द शोधा किंवा शोध पुसा.',
-                  )
-                : t(
-                    'Your first reflection will appear here.',
-                    'आपका पहला विचार यहाँ दिखेगा।',
-                    'तुमचा पहिला विचार येथे दिसेल.',
-                  )}
-            </Text>
-          </View>
-        </SectionRise>
-      )}
-      {[...groups].map(([label, group], groupIndex) => (
-        <View key={label} style={{ gap: 8 }}>
-          <View style={[ui.row, { gap: 8, marginTop: 6 }]}>
-            <CalendarDays color={c.secondary} size={16} />
-            <Text style={[ui.small, { flex: 1 }]}>{label}</Text>
-            <View style={{ height: 1, backgroundColor: '#DBDCCE', flex: 0.5 }} />
-          </View>
-          {group.map((entry, idx) => (
-            <ShelfSlide key={entry._id} index={groupIndex + idx}>
-              <TactilePress onPress={() => open(entry)} scaleTo={0.985} style={styles.entryCard}>
-                <View style={{ flex: 1, gap: 8 }}>
-                  <Text style={ui.eyebrow}>
-                    {new Date(entry.createdAt).toLocaleString(undefined, {
-                      month: 'short',
-                      day: 'numeric',
-                      hour: 'numeric',
-                      minute: '2-digit',
-                    })}
-                  </Text>
-                  <Text style={ui.prose} numberOfLines={4}>
-                    {entry.approved?.note || entry.original}
-                  </Text>
+          </TactilePress>
+        ))}
+      </View>
+      {links ? (
+        connections
+      ) : (
+        <>
+          {entries.length > 0 && (
+            <View style={styles.searchWrap}>
+              <Field
+                value={query}
+                onChangeText={(value) => {
+                  setExpanded(undefined);
+                  setQuery(value);
+                }}
+                placeholder={t(
+                  'Search reflections or passages',
+                  'विचार या अंश खोजें',
+                  'विचार किंवा उतारे शोधा',
+                )}
+                style={{ paddingLeft: 44, paddingRight: query ? 44 : 16, minHeight: 48 }}
+              />
+              <View pointerEvents="none" style={styles.searchIcon}>
+                <Search color={c.secondary} size={18} />
+              </View>
+              {!!query && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={t('Clear search', 'खोज हटाएँ', 'शोध पुसा')}
+                  onPress={() => {
+                    setExpanded(undefined);
+                    setQuery('');
+                  }}
+                  style={styles.clearIcon}
+                >
+                  <X color={c.secondary} size={18} />
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+          {entries.length > 0 && !chapters && (
+            <JournalDate
+              dates={[...dates].sort().reverse()}
+              value={date}
+              onChange={(value) => {
+                setDate(value);
+                setExpanded(undefined);
+              }}
+            />
+          )}
+          {!groups.size && (
+            <SectionRise>
+              <View style={[ui.panel, { alignItems: 'center', paddingVertical: 30, gap: 10 }]}>
+                <View style={styles.roundIcon}>
+                  <NotebookText color={c.forest} size={26} />
                 </View>
-                <ChevronRight size={20} color={c.forest} />
-              </TactilePress>
-            </ShelfSlide>
-          ))}
-        </View>
-      ))}
+                <Text style={ui.label}>
+                  {trimmed
+                    ? t('No matching entries', 'कोई परिणाम नहीं', 'नोंदी सापडल्या नाहीत')
+                    : t('A fresh page', 'एक नया पन्ना', 'नवे पान')}
+                </Text>
+                <Text style={[ui.body, { textAlign: 'center' }]}>
+                  {trimmed
+                    ? t(
+                        'Try a different keyword or clear the search.',
+                        'दूसरा शब्द खोजें या खोज हटाएँ।',
+                        'दुसरा शब्द शोधा किंवा शोध पुसा.',
+                      )
+                    : t(
+                        'Your first reflection will appear here.',
+                        'आपका पहला विचार यहाँ दिखेगा।',
+                        'तुमचा पहिला विचार येथे दिसेल.',
+                      )}
+                </Text>
+              </View>
+            </SectionRise>
+          )}
+          {visible.map((key) => {
+            const group = groups.get(key)!;
+            const label = chapters
+              ? key || t('No chapter', 'बिना अध्याय', 'प्रकरण नाही')
+              : new Date(key + 'T12:00:00').toLocaleDateString(locale, {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                });
+            const expanded = opened === key;
+            const Symbol = chapters ? BookOpen : CalendarDays;
+            const Arrow = expanded ? ChevronDown : ChevronRight;
+            return (
+              <View key={key} style={{ gap: 8 }}>
+                <TactilePress
+                  accessibilityState={{ expanded }}
+                  onPress={() => setExpanded(expanded ? null : key)}
+                  style={[
+                    ui.row,
+                    {
+                      backgroundColor: expanded ? c.mist : c.paper,
+                      minHeight: 56,
+                      padding: 14,
+                      borderRadius: 16,
+                    },
+                  ]}
+                >
+                  <Symbol color={c.forest} size={19} />
+                  <Text style={[ui.label, { flex: 1 }]}>{label}</Text>
+                  <Text style={ui.small}>{group.length}</Text>
+                  <Arrow color={c.forest} size={19} />
+                </TactilePress>
+                {expanded &&
+                  group.map((entry) => (
+                    <TactilePress
+                      key={entry._id}
+                      onPress={() => open(entry)}
+                      scaleTo={0.985}
+                      style={[styles.entryCard, { marginLeft: 14 }]}
+                    >
+                      <View style={{ flex: 1, gap: 6 }}>
+                        <Text style={ui.eyebrow}>
+                          {new Date(entry.createdAt).toLocaleString(locale, {
+                            ...(chapters && { month: 'short', day: 'numeric' }),
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })}
+                        </Text>
+                        <Text style={ui.prose} numberOfLines={3}>
+                          {entry.approved?.note || entry.original}
+                        </Text>
+                      </View>
+                      <ChevronRight size={20} color={c.forest} />
+                    </TactilePress>
+                  ))}
+              </View>
+            );
+          })}
+          {visible.length < sections.length && (
+            <Button
+              light
+              title={t('Older dates', 'पुरानी तारीखें', 'जुन्या तारखा')}
+              onPress={() => setCount((n) => n + 5)}
+            />
+          )}
+        </>
+      )}
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { initializeBudget, reserve, BudgetError } from '../src/budget.js';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
@@ -14,6 +15,7 @@ before(async () => {
   db = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   await mongoose.connect(db.getUri(), { autoIndex: false });
   await ensureIndexes();
+  await initializeBudget();
 });
 after(async () => {
   await mongoose.disconnect();
@@ -343,6 +345,16 @@ test('Live ends on the first final transcript and Dictate drains multiple turns'
   assert.deepEqual(calls,['mr','auto']);
   await assert.rejects(once(open(auth,'auto'),'open'),/404/);
   assert.equal(updates[4].text,'दुसरा.');
+
+  const pending = await request(server).post('/reading/dictate-ticket').set(auth).expect(200);
+  const old = open(auth);
+  await once(upstream, 'connection');
+  const disconnected = once(old, 'close');
+  const login = await request(server).post('/auth/login').send({ email: 'live@example.com', password }).expect(200);
+  await disconnected;
+  await request(server).get('/me').set(auth).expect(401);
+  await request(server).get('/me').set('Authorization', 'Bearer ' + login.body.token).expect(200);
+  await assert.rejects(once(new WebSocket(url, pending.body.ticket), 'open'), /401/);
 
 });
 
@@ -810,4 +822,182 @@ test('browser voice notes preserve WAV audio and reject other containers', async
   await send(Buffer.from('RIFF0000WEBP')).expect(400);
   await send(voice).expect(200, { text: 'नमस्ते' });
   assert.equal(provider.mock.callCount(), 1);
+});
+
+test('production rejects other origins and throttles repeated reading requests across routes', async () => {
+  const prod = request(createApp({ production: true }));
+  const headers = { 'X-Forwarded-Proto': 'https', 'X-Forwarded-For': '192.0.2.10' };
+  await prod.get('/me').set(headers).set('Origin', 'https://unknown.example').expect(403);
+  const auth = await account('review@example.com', request(createApp()));
+  for (let i = 0; i < 24; i++) {
+    const res = await prod.get('/reading/' + i).set(headers).set(auth);
+    assert.notEqual(res.status, 429);
+  }
+  await prod.post('/reading/speak').set(headers).set(auth).expect(429);
+  await prod.get('/me').set(headers).set(auth).expect(200);
+});
+
+test('review ledger persists and rejects concurrent overages before sending paid requests', async t => {
+  const ledger = mongoose.connection.db.collection('creditBudgets');
+  const id = { _id: 'sarvam-review' };
+  const previous = await ledger.findOne(id);
+  const prior = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = 'mock';
+  t.after(async () => {
+    await ledger.replaceOne(id, previous);
+    if (prior === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = prior;
+  });
+  const owner = new mongoose.Types.ObjectId();
+  await reserve(2500, owner);
+  await assert.rejects(reserve(1, owner), BudgetError);
+  await ledger.updateOne(id, { $set: { usedPaise: 49990 } });
+  await initializeBudget();
+  const attempts = await Promise.allSettled(Array.from({ length: 10 }, () => reserve(5, new mongoose.Types.ObjectId())));
+  assert.equal(attempts.filter(a => a.status === 'fulfilled').length, 2);
+  assert.equal((await ledger.findOne(id)).usedPaise, 50000);
+  const client = request(createApp());
+  const auth = await account('budget@example.com', client);
+  const provider = t.mock.method(globalThis, 'fetch', () => { throw Error('unexpected call'); });
+  await client.post('/reading/speak').set(auth).send({ language: 'en', text: 'Hello' }).expect(402);
+  assert.equal(provider.mock.callCount(), 0);
+  await client.get('/books').set(auth).expect(200);
+});
+
+test('production charges only bounded browser PCM uploads and accepts the web WAV layout', async t => {
+  const client = request(createApp({ production: true }));
+  const auth = await account('pcm@example.com', request(createApp()));
+  const prior = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = 'mock';
+  t.after(() => {
+    if (prior === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = prior;
+  });
+  const provider = t.mock.method(globalThis, 'fetch', () => Response.json({ transcript: 'ok' }));
+  const send = bytes => client.post('/reading/transcribe').set(auth).set('X-Forwarded-Proto', 'https')
+    .field('language', 'en').attach('file', bytes, 'voice.wav');
+  function pcm(samples) {
+    const bytes = Buffer.alloc(44 + samples * 2);
+    bytes.write('RIFF');
+    bytes.writeUInt32LE(bytes.length - 8, 4);
+    bytes.write('WAVEfmt ', 8);
+    bytes.writeUInt32LE(16, 16);
+    bytes.writeUInt16LE(1, 20);
+    bytes.writeUInt16LE(1, 22);
+    bytes.writeUInt32LE(16000, 24);
+    bytes.writeUInt32LE(32000, 28);
+    bytes.writeUInt16LE(2, 32);
+    bytes.writeUInt16LE(16, 34);
+    bytes.write('data', 36);
+    bytes.writeUInt32LE(bytes.length - 44, 40);
+    return bytes;
+  }
+  await send(pcm(16000 * 61)).expect(400);
+  await send(pcm(16000)).expect(200);
+  assert.equal(provider.mock.callCount(), 1);
+});
+
+test('Recall creates private idea cards once, schedules each independently and backfills on demand', { timeout: 12000 }, async t => {
+  const api = request(createApp());
+  const auth = await account('ideas@example.com', api);
+  const outsider = await account('other-ideas@example.com', api);
+  const book = (await api.post('/books').set(auth).send({ title: 'Practice' }).expect(201)).body._id;
+  const base = '/books/' + book;
+  const path = base + '/recall';
+  const prior = process.env.SARVAM_API_KEY;
+  process.env.SARVAM_API_KEY = 'mock';
+  t.after(() => {
+    if (prior === undefined) delete process.env.SARVAM_API_KEY;
+    else process.env.SARVAM_API_KEY = prior;
+  });
+  const calls = [];
+  let malformed = false;
+  const inFlight = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+    const { model, messages, reasoning_effort } = JSON.parse(body);
+    if (model === 'embeddinggemma-2') return Response.json({ data: [] });
+    assert.equal(reasoning_effort, 'none');
+    const { reflection } = JSON.parse(messages[1].content);
+    calls.push({ model, messages, reflection });
+    if (reflection === 'Outdated') {
+      inFlight.resolve();
+      await finish.promise;
+    }
+    const output = {
+      text: reflection, concepts: ['trust'], keywords: ['pressure'],
+      cards: malformed ? [{}] : [
+        { question: 'When do I pause?', hint: 'Think about deadlines.', answer: reflection },
+        { question: 'What do I trust?', hint: 'My own judgment.', answer: 'My instincts.' },
+      ],
+    };
+    return Response.json({ choices: [{ message: { content: JSON.stringify(output) } }] });
+  });
+  const read = async () => {
+    for (let i = 0; i < 100; i++) {
+      const { body } = await api.get(path).set(auth).expect(200);
+      if (!body.pending) return body;
+      await new Promise(resolve => setTimeout(resolve, 15));
+    }
+    throw Error('Recall timeout');
+  };
+  const data = {
+    kind: 'reflection', chapter: '5', original: 'Draft', language: 'en', clientId: crypto.randomUUID(),
+    passage: 'PRIVATE PASSAGE', approved: { language: 'en', note: 'Under pressure, I trust my instincts.' },
+  };
+  const item = (await api.post(base + '/items').set(auth).send(data).expect(201)).body;
+  await api.post(base + '/items').set(auth).send(data).expect(200);
+  const deck = await read();
+  assert.equal(deck.cards.length, 2);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].reflection, data.approved.note);
+  assert.equal(calls[0].model, 'sarvam-105b');
+  assert.ok(!JSON.stringify([calls, deck]).includes(data.passage));
+  const [card] = deck.cards;
+  assert.equal(card.itemId, item._id);
+  assert.equal(card.chapter, '5');
+  assert.equal(card.stage, 0);
+  assert.equal(card.dueOn, null);
+  const rate = (rating, headers = auth, today = '2028-02-28') =>
+    api.patch(path + '/' + card._id).set(headers).send({ rating, today });
+  await api.get(path).set(outsider).expect(404);
+  await api.post(path + '/prepare').set(outsider).send({ retry: true }).expect(404);
+  await rate('easy', outsider).expect(404);
+  await rate('good', auth, '2028-02-30').expect(400);
+  await rate('good').expect(200, { stage: 1, dueOn: '2028-02-29' });
+  await rate('easy').expect(200, { stage: 3, dueOn: '2028-03-06' });
+  await rate('again').expect(200, { stage: 0, dueOn: '2028-02-28' });
+  assert.equal((await read()).cards[1].dueOn, null);
+  const itemPath = base + '/items/' + item._id;
+  malformed = true;
+  await api.put(itemPath).set(auth).send({ version: 0, language: 'en', original: 'Revised idea' }).expect(200);
+  await rate('easy').expect(404);
+  assert.deepEqual(await read(), { cards: [], failed: 1, missing: 0, pending: 0 });
+  const prepare = retry => api.post(path + '/prepare').set(auth).send({ retry }).expect(204);
+  await prepare(false);
+  assert.equal((await read()).failed, 1);
+  malformed = false;
+  await prepare(true);
+  assert.equal((await read()).cards[0].answer, 'Revised idea');
+  await Item.updateOne({ _id: item._id }, { $unset: { recallState: 1, recallCards: 1 } });
+  assert.equal((await read()).missing, 1);
+  await Promise.all([prepare(false), prepare(false)]);
+  assert.equal((await read()).cards.length, 2);
+  assert.equal(calls.length, 4);
+  const edit = (version, original) => api.put(itemPath).set(auth)
+    .send({ version, original, language: 'en' }).expect(200);
+  await edit(1, 'Outdated');
+  await inFlight.promise;
+  await edit(2, 'Final idea');
+  finish.resolve();
+  assert.equal((await read()).cards[0].answer, 'Final idea');
+  const ledger = mongoose.connection.db.collection('creditBudgets');
+  const owner = (await api.get('/me').set(auth)).body._id;
+  await ledger.updateOne({ _id: 'sarvam-review' }, { $set: { ['readers.' + owner]: 2500 } });
+  const count = calls.length;
+  await edit(3, 'Over budget');
+  assert.deepEqual(await read(), { cards: [], failed: 1, missing: 0, pending: 0 });
+  assert.equal(calls.length, count);
+  await api.delete(itemPath).set(auth).expect(204);
+  assert.equal((await read()).cards.length, 0);
 });

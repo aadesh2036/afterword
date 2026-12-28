@@ -5,8 +5,6 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useEffect, useState } from 'react';
 import { Image, Text, TouchableOpacity, View, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated, {
-  FadeInDown,
-  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withSequence,
@@ -19,20 +17,16 @@ import {
   ScanText,
   Layers,
   BookOpen,
-  ChevronLeft,
   ChevronRight,
   House,
   BookA,
   ArrowLeftRight,
   NotebookText,
   History,
-  Sparkles,
   type LucideIcon,
 } from 'lucide-react-native';
-import { BookInfo, Button, Copy, ui, palette as c } from './JournalUI';
+import { BookInfo, ui, palette as c } from './JournalUI';
 import {
-  AnimatedMeter,
-  RecallFlipCard,
   SectionRise,
   SPRING_SNAP,
   SPRING_TACTILE,
@@ -262,7 +256,7 @@ export function Dashboard({
           <Action
             target={1}
             title={t('Recall', 'दोहराएँ', 'उजळणी')}
-            caption={t('Revisit your reflections', 'अपने विचार फिर पढ़ें', 'तुमचे विचार पुन्हा वाचा')}
+            caption={t('Practice ideas with cards', 'कार्ड से विचार याद करें', 'कार्डने विचार आठवा')}
             icon={Layers}
             color={c.mist}
             onPress={() => go('Recall')}
@@ -290,177 +284,6 @@ export function Dashboard({
           />
         </View>
       </SectionRise>
-    </>
-  );
-}
-
-export function Recall({
-  entries,
-  reflect,
-  open,
-}: {
-  entries: Entry[];
-  reflect: () => void;
-  open: (entry: Entry) => void;
-}) {
-  const { t, locale } = useAppLanguage();
-  const [index, setIndex] = useState(0);
-  const [revealed, setRevealed] = useState(false);
-  const entry = entries[index];
-
-  function move(delta: number) {
-    setIndex(index + delta);
-    setRevealed(false);
-  }
-
-  if (!entry)
-    return (
-      <SectionRise>
-        <View style={[ui.panel, styles.empty]}>
-          <View style={styles.icon}>
-            <History color={c.forest} size={24} />
-          </View>
-          <Text style={ui.label}>
-            {t('An idea worth revisiting', 'फिर से सोचें', 'पुन्हा विचार करा')}
-          </Text>
-          <Copy>
-            {t(
-              'Save your first reflection to review it here.',
-              'पहले अपना एक विचार सहेजें।',
-              'आधी तुमचा पहिला विचार जतन करा.',
-            )}
-          </Copy>
-          <Button title={t('Reflect', 'मन की बात', 'मनातलं लिहा')} onPress={reflect} />
-        </View>
-      </SectionRise>
-    );
-
-  const date = new Date(entry.createdAt).toLocaleDateString(locale, {
-    day: 'numeric',
-    month: 'long',
-  });
-  const meta = [entry.chapter, date].filter(Boolean).join(' · ');
-
-  const frontFace = (
-    <View style={[ui.panel, { backgroundColor: c.mist, padding: 20, gap: 18 }]}>
-      <View style={ui.row}>
-        <View style={styles.icon}>
-          <Sparkles color={c.forest} size={22} />
-        </View>
-        <Text style={[ui.small, { flex: 1 }]}>{meta}</Text>
-      </View>
-      {entry.passage && (
-        <Text
-          numberOfLines={5}
-          style={[ui.prose, { borderLeftWidth: 2, borderLeftColor: c.forest, paddingLeft: 12 }]}
-        >
-          “{entry.passage}”
-        </Text>
-      )}
-      <View>
-        <Text style={[ui.small, { color: c.forest, marginBottom: 6 }]}>
-          {t('THINK BACK', 'याद करें', 'आठवून पहा')}
-        </Text>
-        <Text style={[ui.title, { fontSize: 23, lineHeight: 30 }]}>
-          {entry.passage
-            ? t(
-                'What did this passage mean to you?',
-                'इस अंश का आपके लिए क्या मतलब था?',
-                'तुमच्यासाठी या उताऱ्याचा अर्थ काय होता?',
-              )
-            : t(
-                'What idea did you want to remember from this reading?',
-                'इससे आप क्या याद रखना चाहते थे?',
-                'या वाचनातून काय लक्षात ठेवायचं होतं?',
-              )}
-        </Text>
-      </View>
-      <Button
-        title={t('Reveal reflection', 'विचार देखें', 'विचार पहा')}
-        onPress={() => setRevealed(true)}
-      />
-    </View>
-  );
-
-  const backFace = (
-    <View
-      style={[
-        ui.panel,
-        { backgroundColor: c.paper, padding: 20, gap: 18, borderWidth: 1.5, borderColor: c.sage },
-      ]}
-    >
-      <View style={ui.row}>
-        <View style={[styles.icon, { backgroundColor: c.mist }]}>
-          <NotebookText color={c.forest} size={21} />
-        </View>
-        <Text style={[ui.small, { flex: 1 }]}>{meta}</Text>
-      </View>
-      <View>
-        <Text style={[ui.small, { color: c.forest, marginBottom: 6 }]}>
-          {t('YOUR REFLECTION', 'आपका विचार', 'तुमचा विचार')}
-        </Text>
-        <Text selectable style={ui.prose}>
-          {entry.approved?.note || entry.original}
-        </Text>
-      </View>
-      <Button
-        title={t('Hide reflection', 'विचार छिपाएँ', 'विचार लपवा')}
-        light
-        onPress={() => setRevealed(false)}
-      />
-    </View>
-  );
-
-  return (
-    <>
-      <View style={[ui.row, { justifyContent: 'space-between' }]}>
-        <Text style={ui.label}>{t('Recall practice', 'याद करने का अभ्यास', 'उजळणी')}</Text>
-        <Text style={ui.small}>
-          {index + 1} / {entries.length}
-        </Text>
-      </View>
-      <AnimatedMeter
-        progress={(index + 1) / entries.length}
-        color={c.forest}
-        trackColor={c.cream}
-        height={6}
-      />
-      <Animated.View
-        key={entry._id}
-        entering={FadeInDown.duration(260)
-          .springify()
-          .damping(22)
-          .stiffness(240)
-          .reduceMotion(ReduceMotion.System)}
-      >
-        <RecallFlipCard revealed={revealed} front={frontFace} back={backFace} />
-      </Animated.View>
-      <View style={[ui.row, { justifyContent: 'space-between' }]}>
-        {[-1, 1].map((delta) => (
-          <TactilePress
-            key={delta}
-            accessibilityState={{ disabled: !entries[index + delta] }}
-            disabled={!entries[index + delta]}
-            onPress={() => move(delta)}
-            style={[styles.pager, { opacity: entries[index + delta] ? 1 : 0.4 }]}
-          >
-            {delta === -1 && <ChevronLeft color={c.ink} size={20} />}
-            <Text style={ui.label}>
-              {delta === 1 ? t('Next', 'अगला', 'पुढे') : t('Previous', 'पिछला', 'मागे')}
-            </Text>
-            {delta === 1 && <ChevronRight color={c.ink} size={20} />}
-          </TactilePress>
-        ))}
-      </View>
-      {revealed && (
-        <SectionRise delay={40}>
-          <Button
-            title={t('Open journal entry', 'डायरी का पन्ना खोलें', 'दैनंदिनीतील नोंद उघडा')}
-            light
-            onPress={() => open(entry)}
-          />
-        </SectionRise>
-      )}
     </>
   );
 }
@@ -497,30 +320,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     borderRadius: 20,
   },
-  icon: {
-    height: 43,
-    width: 43,
-    borderRadius: 23,
-    backgroundColor: c.cream,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   bookCard: {
     borderRadius: 20,
     backgroundColor: '#FFF0D9',
     padding: 18,
     paddingBottom: 2,
     overflow: 'hidden',
-  },
-  empty: { alignItems: 'stretch', gap: 16 },
-  pager: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: c.paper,
   },
 });

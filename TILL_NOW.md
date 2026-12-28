@@ -2,7 +2,7 @@
 
 *a companion for the curious mind*
 
-**Updated December 27, 2026** · Sarvam AI Year-End Hackathon · Read More Books track
+**Updated December 28, 2026** · Sarvam AI Year-End Hackathon · Read More Books track
 
 Use this handoff to recover the product decisions, implementation, deployment and recent verification at the beginning of a coding session. The [PRD](PRD.md) is the original product plan. The latest user instructions and actual source code take precedence. The [README](README.md) is the public overview and setup guide. It includes the latest interface previews and feature SVG icons.
 
@@ -110,7 +110,9 @@ If playback stalls or fails, return to chat with visible localized guidance and 
 
 ### Recall and vocabulary
 
-Recall shows a prompt/source and lets the reader reveal the saved thought, then move previous/next or open the original note. Existing review is reveal-based (native flip-card motion). Do not describe generated personalized recall questions or a complete spaced repetition scheduler for reflections as shipped.
+Recall shows 1–3 idea cards per reflection with a question, optional hint and short answer in the language of the reflection. Only the approved note or original reflection enters the card prompt. Passages stay in Journal. Saving or editing a reflection schedules one combined Sarvam 105B insight and card request. For the V2 REST API, use the literal string `reasoning_effort: 'none'`. Both low and null exhausted the response budget in live tests. The shared budget covers generation. Reviews of cached cards do not call Sarvam.
+
+GET `/books/:book/recall` returns the deck and preparation counts. On the first visit to an older book, POST `/books/:book/recall/prepare` queues missing cards. Failed generations require an explicit retry. PATCH `/books/:book/recall/:cardId` records Again (reset to today), Good (+1 stage) or Easy (+2 stages) using the reader's local date. Intervals are 0, 1, 3, 7, 14, 30 and 60 days. Practice all is ungraded. Journal expands by chapter or local calendar date, initially showing five date groups, with date selection, keyword search and expandable Connections.
 
 Difficult word from Home opens a lookup sheet. Choose target language; cache-first shared base meaning and translations reduce credits. Save a word to the private word library, search or delete saved words, and practise flashcards with `again` / `got_it` mastery. Token Factory Gemma 4 generates definitions; Mayura / Sarvam Translate translate into supported reading languages. The word library and spaced flashcards are already implemented on mobile and web.
 
@@ -138,14 +140,14 @@ User specifically requested Sarvam Bulbul audio, highlighted buttons on Home, wa
 
 The shared source files in `mobile/assets/guide/` are `script.json` (Home), `pages.json` (25 page guides with English/Hindi/Marathi scripts), `web.json` (browser-specific chat and mixer scripts), `recovery.json` and bundled MP3s. Web uses Vite asset imports, with audio loaded on demand; native bundles clips through `mobile/constants/pageAudio.ts` and `playback.ts`. The six web-specific recordings avoid references to mobile-only Live controls. Page guide coverage includes welcome/auth/setup, create/library/journal/recall/account, saved entries, reflect/review, camera/crop/paste/retry/language, chat/mixer/live, word/library/flashcards, covers/discover/connections. Only show relevant guidance for the screen and platform.
 
-Generate missing clips from `backend/` using `node --env-file=.env scripts/guide.mjs` with FFmpeg and available Sarvam credits. Existing files are skipped. Change the text and move the old clip out if regenerating one. The generation uses `bulbul:v4-flash`, explicit speakers, WAV source and MP3 output. Never hardcode the API key.
+Generate missing clips from `backend/` using `node --env-file=.env scripts/guide.mjs` with FFmpeg and available Sarvam credits. Existing files are skipped. Pass clip names such as `en-recall hi-recall` to replace just those clips. The generator reserves credits against the existing MongoDB budget. The generation uses `bulbul:v4-flash`, explicit speakers, WAV source and MP3 output. Never hardcode the API key.
 
 ## 6. Sarvam integrations and product categories
 
 | Integration | Actual usage |
 | --- | --- |
 | Sarvam 105B Conversations (`sarvam-105b-conversations`) | Streaming passage discussion, legacy polish |
-| Sarvam 105B (`sarvam-105b`) | Discover recommendations, insight extraction, validation and explanations for Connections |
+| Sarvam 105B (`sarvam-105b`) | Recall questions, hints and answers, Discover recommendations, insight extraction, validation and explanations for Connections |
 | Token Factory Gemma 4 (`gemma4`) | Difficult word definitions |
 | Token Factory EmbeddingGemma 2 (`embeddinggemma-2`, `/v2/embeddings`) | Insight vectors for Connections |
 | Sarvam Prism (`sarvam-prism`, `/v2/systemone`) | Optional relevance scoring for candidate insight pairs |
@@ -173,7 +175,8 @@ The original default Bulbul voice sounded slow and unnatural to the user. The im
 | --- | --- |
 | `mobile/app/index.tsx` | Session, books, tabs, account, overlays and reading entry points |
 | `mobile/i18n.tsx`, `web/src/i18n.tsx` | Localized interface and first-launch language |
-| `mobile/components/JournalHome.tsx`, `web/src/components/MainViews.tsx` | Home actions, Recall and navigation/views |
+| `mobile/components/JournalHome.tsx`, `web/src/components/MainViews.tsx` | Home actions and navigation/views |
+| `mobile/components/Recall.tsx`, `web/src/components/RecallView.tsx`, `backend/src/recall.js` | Idea decks, hint and answer review, scheduling and legacy preparation |
 | `mobile/components/LibraryViews.tsx`, `web/src/App.tsx` | Library/journal/account, create and edit entry/book flows |
 | `mobile/components/Reading.tsx`, `web/src/components/ReadingModal.tsx` | Current reflect and understand flows |
 | `mobile/components/PassageScanner.tsx`, `web/src/components/PassageScanner.tsx` | Camera/gallery/paste/crop/extraction/language |
@@ -262,7 +265,24 @@ Open the Vite URL (default port 5173). For local backend development use `VITE_A
 
 **API:** https://13.204.79.251.nip.io · **Health:** https://13.204.79.251.nip.io/health
 
-The latest web release is AWS Amplify manual deployment **job 5**, status **SUCCEED**, verified Dec 27, 2026. It contains the solid Pip SVG, speech bubbles, updated opening screens, automatic browser dictation and contextual audio guides. The backend was deployed earlier in the session with Dictate and one-time browser ticket support. EC2 service was active, health returned `{"ready":true}`, unauthenticated ticket requests returned 401, and CORS preflight from the main site returned 204 with the allowed origin. No backend restart was needed for the mascot-only update.
+### Recall MVP release, December 28, 2026
+
+Amplify job **7** succeeded. The live bundle `index-cQuJOIAY.js` and all six Journal and Recall page guide files matched local assets. The final API deploy passed health checks. The pre-Recall source backup is `/opt/afterword/backup.H5kiFO`. The backup just before the final hint refinement is `/opt/afterword/backup.p3LGGH`.
+
+All 20 backend tests passed. A temporary live reflection produced two cards through Sarvam 105B, and grading persisted across requests. The test account and book were removed. Total reserved credits were ₹3.05 at verification. Chrome checks used synthetic data on the published UI at 320, 390, 768 and 1280 pixels. Tested hint and answer reveal, grading, ungraded practice, older dates, date selection, text search, expandable chapters and connection sources. Mobile typecheck, lint and Android Expo export passed. Physical phone testing remains open. Hints can still be quite direct. Review quality on real multilingual notes.
+
+### Public review release, December 28, 2026
+
+Amplify job **6** succeeded. The API was updated on EC2 with the previous source saved in `/opt/afterword/backup.q2ret2`. Production health, allowed CORS preflight, a 401 for an anonymous paid route, security headers, Chrome rendering, JavaScript and Marathi guide MP3 bytes were verified. All 19 backend tests passed with mocked providers.
+
+- The MongoDB document `creditBudgets` / `sarvam-review` began at zero at 14:31 IST. `usedPaise` tracks estimated reservations against a one-time ₹500 pool and ₹25 per reader. Neither resets on restart. Read totals with `db.creditBudgets.findOne({_id:"sarvam-review"},{usedPaise:1,startedAt:1})`. Preserve this document across releases. Any backend sharing this database uses the same pool.
+- Each paid call reserves before dispatch, including retries, background discovery and voice. Failed attempts remain counted. At the limit, manual reading and saving remain available. See `backend/src/budget.js` and `live.js` for pricing assumptions. Recheck [Sarvam rates](https://www.sarvam.ai/api-pricing) when changing models. Streaming, embeddings and optional Prism have estimated allowances. This cannot enforce provider invoices, direct key use, earlier spending or hosting costs.
+- Login rotates a single session per account. Earlier sessions, tickets and voice connections expire on replacement. Production limits include 180 HTTP requests per IP per minute, 1,200 server-wide, 90 per reader, 24 reading requests per reader and 5 signups per IP per hour. Throttles are in memory on one server. Production clip uploads require browser PCM WAV up to 60 seconds. Local Expo development still accepts M4A.
+- Amplify serves `web/public/customHttp.yml`. When changing API hosts, update both HTTPS and WSS in the policy and the Vite API URL. EC2 SSH ingress remains open to all IPv4 addresses. Restrict it to a trusted administrator network once known.
+
+### Previous release
+
+The previous web release was AWS Amplify manual deployment **job 5**, status **SUCCEED**, verified Dec 27, 2026. It contains the solid Pip SVG, speech bubbles, updated opening screens, automatic browser dictation and contextual audio guides. The backend was deployed earlier in the session with Dictate and one-time browser ticket support. EC2 service was active, health returned `{"ready":true}`, unauthenticated ticket requests returned 401, and CORS preflight from the main site returned 204 with the allowed origin. No backend restart was needed for the mascot-only update.
 
 | Resource | Value |
 | --- | --- |
@@ -306,7 +326,7 @@ README and TILL_NOW updates are local repository documents. They do not require 
 
 These are observed historical checks, not a guarantee for future changes.
 
-- Backend test suite passed **16/16** in the latest backend iteration. Temporary MongoDB replica set and mocked Sarvam REST/WS providers cover authentication, private records, idempotency, CORS/HTTPS, throttling, streamed discussion, multilingual voice, live PCM, dictation ticket single-use and final drain, vocabulary caching, Connections isolation/retry/deletion and browser WAV uploads.
+- Backend test suite passed **16/16** before the review release. Temporary MongoDB replica set and mocked Sarvam REST/WS providers cover authentication, private records, idempotency, CORS/HTTPS, throttling, streamed discussion, multilingual voice, live PCM, dictation ticket single-use and final drain, vocabulary caching, Connections isolation/retry/deletion and browser WAV uploads.
 - Real Marathi dictation against the provider was exercised during development. Browser UI test used fake microphone and mocked WS events, verified Marathi selected at review. Actual browser microphone dictation against the production deployment remains unverified.
 - Mobile TypeScript and targeted ESLint passed. Native Android Expo/Hermes export passed after the latest mascot update. Previous iOS/Android exports passed before that iteration. Expo Doctor passed 20/20 in an earlier iteration; rerun it after dependency changes.
 - Web TypeScript/Vite production builds passed. Chrome tests with sample data verified eight Home guide steps, voice hold WAV, audio recovery fallback, dictation language review, and Pip click/speech prompts at widths 320, 375, 768 and 1280 in different iterations. Browser checks used simulated microphone input and mock responses.
@@ -341,7 +361,7 @@ Backend tests use local sockets and a disposable replica-set binary; they need n
 - Physically test the latest native flows on Android Expo Go: camera/gallery and permission denial, freeform crops, long multilingual Dictate with pauses/code-switching, actual live mic/speaker latency, failure recovery and draft persistence. Test real production web dictation with microphone permission, network interruption and saving/reopening a note.
 - Test real Connections with distinct books and another account, including deployed Atlas vector index readiness and optional Prism if enabled. Existing integration tests use mocks. Real providers cost credits.
 - Verify UI and translations throughout English/Hindi/Marathi and voice-language selections, narrow and taller screen layouts, reduced motion and screen reader behavior.
-- Recall can evolve toward personalized questions, review scheduling and audio recap. Existing vocabulary flashcards should be preserved. Account recovery, email verification and distributed rate limiting are future scope.
+- Review the relevance of generated hints across languages. Existing vocabulary flashcards should be preserved. Account recovery, email verification and distributed rate limiting are future scope.
 - Keep the deployed site usable and README screenshots aligned with important UI revisions. The next feature priority comes from the user. The original PRD is available as a backlog.
 
 ## 13. Collaboration preferences

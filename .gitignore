@@ -45,3 +45,4 @@ yarn-error.*
 # local demo videos
 /docs/branding/*.mp4
 !/docs/branding/connections-demo.mp4
+!/docs/branding/afterword-brand-film.mp4

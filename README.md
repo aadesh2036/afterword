@@ -35,7 +35,7 @@ Pip welcomes readers, keeps them company on Home and offers a fresh reading prom
 | | Feature | What it does |
 | :---: | :--- | :--- |
 | <img src="docs/branding/features/reflect.svg" width="56" alt="" /> | **Reflect** | Dictate at the end of your reading day or type freely. Sarvam Dictate detects your spoken language. Review and edit the reflection before saving it to your book journal. |
-| <img src="docs/branding/features/recall.svg" width="56" alt="" /> | **Recall** | Remember an idea first, then reveal the original reflection using flip cards and track your review progress. |
+| <img src="docs/branding/features/recall.svg" width="56" alt="" /> | **Recall** | Answer a question about a key idea from your reflection. Ask for a hint, reveal the answer and rate how well you remembered it. Each idea has its own review date. |
 | <img src="docs/branding/features/scan.svg" width="56" alt="" /> | **Read & understand** | Scan a page or select up to five photos, crop freely, then choose a language. Document AI extracts the text automatically. Ask questions by typing or holding the microphone to speak. [Demo](docs/branding/read-and-understand-demo.mp4) |
 | <img src="docs/branding/features/words.svg" width="56" alt="" /> | **Difficult words** | Look up meanings in 23 languages with Token Factory `gemma4`, Mayura and Sarvam Translate. Save vocabulary and practise with spaced flashcards. Shared caching reuses previous lookups. [Demo](docs/branding/word-library-demo.mp4) |
 | <img src="docs/branding/features/connections.svg" width="56" alt="" /> | **Connections** | Explore meaningful links between reflections from different books, using embeddings and Atlas Vector Search. Open the original notes or dismiss a link. [Details](docs/connections.md) · [Demo](docs/branding/connections-demo.mp4) |
@@ -49,7 +49,7 @@ Pip welcomes readers, keeps them company on Home and offers a fresh reading prom
 
 Tap the headphones on mobile Home for eight narrated steps. The guide highlights the actual controls while you follow along. On web, select **Audio tour**. The tour and playback recovery prompts use saved Sarvam Bulbul recordings. The mobile app bundles the recordings. On individual screens in both clients, tap the headphones for page-specific instructions and narration. Help stays silent while Live is active to avoid feeding audio into the microphone. Web loads tour audio on demand and preloads the selected recovery clip during chat. A written notice remains available if audio cannot play.
 
-The shared scripts and MP3s are in `mobile/assets/guide/`. To regenerate a recording, update its script and move the old clip out of that folder. From `backend/`, run `node --env-file=.env scripts/guide.mjs` with FFmpeg installed and Sarvam credits available. Existing clips are skipped.
+The shared scripts and MP3s are in `mobile/assets/guide/`. To regenerate one recording after editing its script, run `node --env-file=.env scripts/guide.mjs en-recall` from `backend/`. Omit the clip name to fill in missing files. The generator uses FFmpeg, Sarvam credits and the MongoDB budget initialized by the API.
 
 ## App preview
 
@@ -72,8 +72,8 @@ Mobile component previews rendered in a browser simulation using sample data.
 | <img src="docs/preview/web-reflect.png" width="250" alt="Reflection editor with Dictate and automatic language detection" /> | <img src="docs/preview/web-review.png" width="250" alt="Review the reflection and its language before saving to the journal" /> | <img src="docs/preview/web-recall.png" width="250" alt="Recall card inviting readers to remember an idea before revealing it" /> |
 | **Choose a language** | **Understand a passage** | **Difficult words** |
 | <img src="docs/preview/web-language.png" width="250" alt="Large multilingual language picker" /> | <img src="docs/preview/web-chat.png" width="250" alt="Passage discussion with a hold-to-speak microphone" /> | <img src="docs/preview/web-words.png" width="250" alt="Word lookup and saved word library" /> |
-| **Library** | **Audio walkthrough** | |
-| <img src="docs/preview/web-library.png" width="250" alt="Library with book covers, search, Discover and Add book" /> | <img src="docs/preview/web-tour.png" width="250" alt="Narrated guided tour explaining Reflect" /> | |
+| **Library** | **Audio walkthrough** | **Journal** |
+| <img src="docs/preview/web-library.png" width="250" alt="Library with book covers, search, Discover and Add book" /> | <img src="docs/preview/web-tour.png" width="250" alt="Narrated guided tour explaining Reflect" /> | <img src="docs/preview/web-journal.png" width="250" alt="Expandable reading dates with reflection search and a Connections tab" /> |
 
 These screenshots show the current responsive web interface using sample data.
 
@@ -81,7 +81,8 @@ These screenshots show the current responsive web interface using sample data.
 
 | Technology | Role |
 | --- | --- |
-| Sarvam 105B Conversations | Passage discussion and first-person reflection drafting, insight extraction and connection explanations |
+| Sarvam 105B Conversations | Passage discussion and first-person reflection drafting |
+| Sarvam 105B | Idea cards, hints, insight extraction, connection explanations and book suggestions |
 | Token Factory · EmbeddingGemma 2 | Represent insights for Atlas Vector Search |
 | Sarvam Prism (optional) | Score candidate pairs before explanation |
 | Saaras v4 | Live transcription and recorded voice input across 23 languages |
@@ -125,7 +126,8 @@ Scan Metro’s QR code in [Expo Go for SDK 58](https://expo.dev/go?device=true&p
 2. **Reflect** accepts typed text or live dictation on mobile. Tap **Dictate** and speak naturally. Dictate detects the spoken language. Review the detected language and correct it if needed. Saving preserves the existing app and conversation preferences. Pauses finish individual turns. Tap **Stop dictation** to finish, then edit, review and save. You can resume by tapping **Dictate** again. Each recording lasts up to 29 minutes, and each entry holds up to 12,000 characters. Backgrounding the app stops the microphone. Dictation streams audio to Sarvam through the authenticated backend and uses credits.
 3. **Scan a page** opens the camera. Take a photo or choose up to five pages from the gallery. Drag the crop edges, then tap **Use crop** or **Use full page**. Text extraction starts immediately. If it fails, check the printed language and retry. **Paste** skips scanning.
 4. Pick a language to open chat. Type a question, hold the mic and release to send a voice message, or tap **Live**. Each reply uses the passage and up to eight recent exchanges. End the discussion whenever you like. To save a separate thought later, open **Reflect** from Home.
-5. Open **Recall** to review saved reflections. Switch books using **Library** at the right end of the navigation bar.
+5. Open **Recall** to review the strongest ideas from your saved reflections. The first visit prepares cards for older entries. **Again** keeps a card due today. **Good** and **Easy** space future reviews farther apart. **Practice all** leaves review dates unchanged.
+6. In **Journal**, expand a chapter or one of the latest five reading dates. Find a specific day, show older dates or switch to **Connections** to see how ideas relate across books. Switch books in **Library**.
 
 ### Live conversation
 

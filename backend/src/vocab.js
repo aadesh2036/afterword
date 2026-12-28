@@ -1,3 +1,4 @@
+import { paidFetch } from './budget.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { Book, WordCache, WordEntry } from './models.js';
@@ -43,7 +44,7 @@ function extractJson(text) {
 }
 
 async function defineWithGemma(word, signal) {
-  const response = await fetch('https://api.sarvam.ai/v2/chat/completions', {
+  const response = await paidFetch('/v2/chat/completions', {
     method: 'POST',
     signal,
     headers: {
@@ -101,7 +102,7 @@ async function translateWithSarvam(text, targetLang, signal) {
     model,
     enable_preprocessing: true,
   };
-  const response = await fetch('https://api.sarvam.ai/translate', {
+  const response = await paidFetch('/translate', {
     method: 'POST',
     signal,
     headers: {

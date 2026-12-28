@@ -20,14 +20,14 @@
     "mr": "पुस्तक उघडण्यासाठी टॅप करा. नवीन पुस्तक जोडा किंवा शिफारसी शोधा."
   },
   "journal": {
-    "en": "Open a reflection or write a new one. Scroll down for connections across books.",
-    "hi": "विचार खोलें या नया लिखें। किताबों के बीच संबंध देखने के लिए नीचे जाएँ।",
-    "mr": "विचार उघडा किंवा नवा लिहा. पुस्तकांमधले दुवे पाहण्यासाठी खाली जा."
+    "en": "Open a chapter or date to browse your reflections. You can search by date or explore connections across books.",
+    "hi": "अपने विचार पढ़ने के लिए अध्याय या तारीख चुनें। आप तारीख से खोज सकते हैं या अलग-अलग किताबों के विचारों के बीच संबंध देख सकते हैं।",
+    "mr": "तुमचे विचार वाचण्यासाठी प्रकरण किंवा तारीख निवडा. तारखेनुसार शोधा किंवा वेगवेगळ्या पुस्तकांतील विचारांचे दुवे पाहा."
   },
   "recall": {
-    "en": "Remember the idea first. Reveal your reflection and use Next to practice another.",
-    "hi": "पहले विचार याद करें। फिर उत्तर देखें और अगला कार्ड चुनें।",
-    "mr": "आधी विचार आठवा. मग उत्तर पाहा आणि पुढचं कार्ड निवडा."
+    "en": "Try answering from memory. Use a hint if you need one. Reveal the answer, then rate how easily you remembered it to plan your next review.",
+    "hi": "पहले खुद जवाब याद करने की कोशिश करें। ज़रूरत हो तो संकेत लें। फिर जवाब देखें और बताएँ कि याद करना कितना आसान था। इसी से अगली बार का अभ्यास तय होगा।",
+    "mr": "आधी स्वतः उत्तर आठवून पाहा. गरज पडल्यास संकेत घ्या. मग उत्तर पाहा आणि ते किती सहज आठवलं ते सांगा. त्यानुसार पुढचा सराव ठरेल."
   },
   "profile": {
     "en": "Choose your app language here. Sign out when you finish on a shared phone.",

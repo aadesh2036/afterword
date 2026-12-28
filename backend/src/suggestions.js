@@ -1,3 +1,4 @@
+import { paidFetch } from './budget.js';
 import { z } from 'zod';
 import { Book, Item, coverColors, coverPatterns } from './models.js';
 import { languages } from './languages.js';
@@ -318,7 +319,7 @@ async function callSarvamChat({ signal, messages, enableTools = true }) {
     ...(enableTools ? { tools: [SEARCH_BOOKS_TOOL], tool_choice: 'auto' } : {}),
   };
 
-  let response = await fetch('https://api.sarvam.ai/v2/chat/completions', {
+  let response = await paidFetch('/v2/chat/completions', {
     method: 'POST',
     signal,
     headers: {
@@ -331,7 +332,7 @@ async function callSarvamChat({ signal, messages, enableTools = true }) {
   // If the endpoint ever rejects reasoning_effort, retry cleanly without it while keeping generous max_tokens.
   if (response.status === 400) {
     delete body.reasoning_effort;
-    response = await fetch('https://api.sarvam.ai/v2/chat/completions', {
+    response = await paidFetch('/v2/chat/completions', {
       method: 'POST',
       signal,
       headers: {

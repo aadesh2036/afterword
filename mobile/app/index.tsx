@@ -8,7 +8,8 @@ import { Check, UserRound } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, Text, View } from 'react-native';
 import { BookInfo, Brand, Heading, Page, ui, palette as c } from '../components/JournalUI';
-import { Dashboard, Navigation, Recall, type Tab } from '../components/JournalHome';
+import { Recall } from '../components/Recall';
+import { Dashboard, Navigation, type Tab } from '../components/JournalHome';
 import {
   Account,
   CreateBook,
@@ -423,19 +424,23 @@ function ReaderHome() {
           <>
             <Heading>{t('Recall', 'दोहराएँ', 'उजळणी')}</Heading>
             <BookInfo book={book} compact onEditCover={() => setEditingBook(book)} />
-            <Recall entries={data.entries} reflect={() => setMode('direct')} open={setSelected} />
+            <Recall
+              key={book._id}
+              bookId={book._id}
+              token={data.token}
+              reflect={() => setMode('direct')}
+            />
           </>
         ) : (
-          <>
-            <JournalEntries
-              book={book}
-              entries={data.entries}
-              reflect={() => setMode('direct')}
-              open={setSelected}
-              editCover={() => setEditingBook(book)}
-            />
-            <Connections token={data.token} />
-          </>
+          <JournalEntries
+            key={book._id + ':' + data.entries.length}
+            book={book}
+            entries={data.entries}
+            reflect={() => setMode('direct')}
+            open={setSelected}
+            editCover={() => setEditingBook(book)}
+            connections={<Connections token={data.token} bookId={book._id} />}
+          />
         )}
         {mode && book && (
           <Reading
