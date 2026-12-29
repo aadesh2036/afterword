@@ -87,18 +87,36 @@ These screenshots show the current responsive web interface using sample data.
 
 ## AI stack
 
-| Technology | Role |
+| Technology | Model / API | Role |
+| --- | --- | --- |
+| Sarvam 105B Conversations | `sarvam-105b-conversations` (`/v2/chat/completions`) | Streaming passage discussion and legacy first-person reflection polishing |
+| Sarvam 105B | `sarvam-105b` (`/v2/chat/completions`) | Recall idea cards & hints, insight extraction, Connection validation & explanations, and Discover book recommendations |
+| Token Factory · Gemma 4 | `gemma4` (`/v2/chat/completions`) | Difficult word lookup: base English meaning, part of speech, source language detection, and example sentence (cache-first via MongoDB `WordCache`) |
+| Mayura | `mayura:v1` (`/translate`) | Translates difficult word meanings and examples into 10 conversational Indian languages (Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Punjabi, Tamil, Telugu) |
+| Sarvam Translate | `sarvam-translate:v1` (`/translate`) | Translates difficult word meanings and examples for the remaining 12 supported languages (Assamese, Bodo, Dogri, Kashmiri, Konkani, Maithili, Manipuri, Nepali, Sanskrit, Santali, Sindhi, Urdu) |
+| Token Factory · EmbeddingGemma 2 | `embeddinggemma-2` (`/v2/embeddings`) | Generates 768-dimensional insight vectors for cross-book Atlas Vector Search |
+| Sarvam Prism (optional) | `sarvam-prism` (`/v2/systemone`) | Scores candidate cross-book insight pairs when `CONNECTION_PRISM=true` before the mandatory 105B relevance check |
+| Saaras v4 | `saaras:v4` (`/speech-to-text`, `/speech-to-text-realtime/ws`) | Recorded voice transcription and real-time Live speech-to-text with VAD across 23 languages |
+| Sarvam Dictate | `dictate-v1` (`/v2/dictate/ws`) | Continuous streaming reflection dictation with automatic spoken-language detection |
+| Bulbul v4 Flash | `bulbul:v4-flash` (`/text-to-speech`) | Spoken replies (24 kHz WAV, 1×/1.1×/1.25× pace) in 11 languages, plus pre-generated guided tour and recovery MP3s |
+| Sarvam Document AI | `/doc-ai/v1/job/parse` | Extracts text from up to five photographed book pages per scan |
+| Open Library API | `search_books` tool calling (`openlibrary.org/search.json`) | Live web search invoked by Sarvam 105B in Discover to verify published titles, authors, years, page counts, and URLs |
+
+> **Note:** In the current codebase, **Token Factory Gemma 4** generates difficult-word meanings directly without web search. Live web search (`search_books` via Open Library) is used by **Sarvam 105B** in **Discover**.
+
+### Tech stack
+
+| Layer | Technologies |
 | --- | --- |
-| Sarvam 105B Conversations | Passage discussion and first-person reflection drafting |
-| Sarvam 105B | Idea cards, hints, insight extraction, connection explanations and book suggestions |
-| Token Factory · EmbeddingGemma 2 | Represent insights for Atlas Vector Search |
-| Sarvam Prism (optional) | Score candidate pairs before explanation |
-| Saaras v4 | Live transcription and recorded voice input across 23 languages |
-| Sarvam Dictate | Streaming reflection dictation with automatic language detection |
-| Bulbul v4 Flash | Spoken responses in 11 languages |
-| Sarvam Document AI | Extract text from photographed book pages |
-| React Native · Expo · TypeScript | Android-first mobile interface |
-| Express · MongoDB Atlas | Authenticated API and private book journals |
+| Mobile (`mobile/`) | Expo SDK 58 (`~58.1.5`), React Native `0.88.2`, React `19.3`, TypeScript, Expo Router, NativeWind 4, Tailwind CSS 3, Reanimated 4, `react-native-svg`, Lucide React Native, `expo-audio`, `expo-camera`, `expo-image-picker`, `expo-image-manipulator`, `expo-file-system`, `expo-secure-store` |
+| Web (`web/`) | React 19, TypeScript, Vite 7, Tailwind CSS 3, Lucide, Web Audio API & MediaDevices (16 kHz mono PCM streaming) |
+| Shared logic (`mobile/shared/`) | Local calendar streak & goal calculations, account controls, 3D Digital Brain projection, and Markdown exports |
+| Backend (`backend/`) | Node.js 24 LTS, Express 5, Zod 4, Mongoose 9, Multer 2, `ws` (WebSocket relay), Helmet 9, `express-rate-limit` 8 |
+| Database & search | MongoDB Atlas with replica-set transactions, Atlas Vector Search (`reflection_similarity` cosine index, 768 dimensions), concept/keyword Jaccard fallback, shared `WordCache`, and `creditBudgets` usage ledger |
+| Auth & security | Argon2id password hashing, opaque revocable SHA-256 bearer sessions (7-day expiry, single active session per reader), single-use 30-second WebSocket dictation tickets, HTTPS/WSS transport enforcement, CORS allowlist, and per-IP/per-reader throttling |
+| Media & assets | FFmpeg (converts Bulbul v4 Flash WAVs into bundled guide & recovery MP3s), custom animated SVG mascot (Pip), bundled Lora & Nunito fonts |
+| Hosting & infra | AWS Amplify (static web app, `ap-south-1`), AWS EC2 `t3.micro` (Amazon Linux 2023) running Express under `systemd` behind Caddy automatic Let's Encrypt HTTPS/WSS reverse proxy |
+| Dev & testing | npm, Expo Go (Android SDK 58 over trusted Wi-Fi LAN), `node --test`, `mongodb-memory-server-core`, Supertest, ESLint, TypeScript |
 
 ## Brand identity
 

@@ -43,7 +43,8 @@ import { ReadingModal } from './components/ReadingModal';
 import { WelcomeAuth } from './components/WelcomeAuth';
 import { WordBubble, WordLibraryModal } from './components/WordTools';
 
-const TOKEN_KEY = 'afterword.web.session';
+const TOKEN_KEY = new URLSearchParams(window.location.search).get('judge') === '1'
+  ? 'afterword.web.judge.session' : 'afterword.web.session';
 type Tab = 'Home' | 'Library' | 'Journal' | 'Recall' | 'Account' | 'Brain';
 type LibraryState = {
   token: string;

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { billingOwner } from './budget.js';
 import { EventEmitter } from 'node:events';
 import { throttle } from './guards.js';
@@ -64,6 +64,49 @@ export function authRoutes(production) {
     req.body = credentials.parse(req.body);
     next();
   }
+
+  // Give each reviewer an isolated sample journal and the usual authenticated session.
+  router.post('/judge', throttle(5, undefined, 3600000), throttle(40, () => 'judge', 3600000), async (req, res) => {
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(Date.now() + 7 * 86400000);
+    await mongoose.connection.transaction(async session => {
+      const reader = new Reader({
+        email: `judge-${randomUUID()}@afterword.invalid`,
+        name: 'Judge demo',
+        passwordHash: dummyHash,
+      });
+      const owner = reader._id;
+      const first = new Book({ owner, title: 'The Art of Paying Attention', organization: 'chapter', cover: { color: 'sage', pattern: 'arc' } });
+      const second = new Book({ owner, title: 'Small Steps, Lasting Change', organization: 'date', cover: { color: 'terracotta', pattern: 'frame' } });
+      reader.currentBook = first._id;
+      await reader.save({ session });
+      await first.save({ session });
+      await second.save({ session });
+      const samples = [
+        { book: first._id, chapter: '1. Notice the ordinary', original: 'I want to slow down and notice small details. Giving one thing my full attention helps me remember it.', question: 'How can I remember more of what I read?', hint: 'Think about attention.', answer: 'Slow down and focus on one detail at a time.' },
+        { book: second._id, original: 'A small practice repeated daily feels easier than a sudden overhaul. I can start with one page each evening.', question: 'What makes a reading habit sustainable?', hint: 'Start small.', answer: 'Choose a small action and repeat it consistently.' },
+      ];
+      const items = [];
+      for (const sample of samples) {
+        const { question, hint, answer, ...content } = sample;
+        items.push(await new Item({
+          ...content, owner, kind: 'reflection', clientId: randomUUID(), language: 'en',
+          approved: { language: 'en', note: content.original },
+          discovery: 'done', insight: { text: content.original, concepts: ['reading', 'attention'], keywords: ['practice'] },
+          recallState: 'done', recallCards: [{ question, hint, answer }],
+          createdAt: new Date(Date.now() - items.length * 86400000),
+        }).save({ session }));
+      }
+      await new Connection({
+        owner, left: items[0]._id, right: items[1]._id, books: [first._id, second._id],
+        title: 'Make attention a daily habit', relation: 'complement',
+        explanation: 'A little focused reading each day combines deliberate attention with a sustainable routine.',
+        question: 'What small reading ritual could help you notice more?',
+      }).save({ session });
+      await new Session({ _id: owner, owner, digest: digest(token), expiresAt }).save({ session });
+    });
+    res.json({ token, expiresAt });
+  });
 
   router.post('/register', limit, ...(production ? [throttle(5, undefined, 3600000)] : []), validate, perEmail, async (req, res) => {
     const { email, password } = req.body;

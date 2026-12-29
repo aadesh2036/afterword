@@ -121,6 +121,21 @@ export function WelcomeAuth({
     }
   }
 
+  const judgeMode = new URLSearchParams(window.location.search).get('judge') === '1';
+  async function enterJudge() {
+    if (busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { token } = await request<{ token: string }>('/auth/judge', '', {});
+      await onAuthenticated(token, false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('Could not open demo.', 'डेमो नहीं खुला।', 'डेमो उघडला नाही.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const tour = useRef<HTMLDialogElement>(null);
   function openAccount(create: boolean) {
     tour.current?.close();
@@ -129,6 +144,26 @@ export function WelcomeAuth({
     setError('');
     setStage('auth');
   }
+
+  if (judgeMode) return (
+    <main className="welcome">
+      <header className="flex items-center justify-between"><Brand/><AppLanguageButton/></header>
+      <section className="intro">
+        <div className="nook"><Pip locale={locale} placement="welcome"/></div>
+        <div className="intro-copy animate-rise">
+          <div className="eyebrow">{t('Judge access', 'जज के लिए', 'परीक्षकांसाठी')}</div>
+          <h1>{t('Meet afterword.', 'आफ्टरवर्ड से मिलें।', 'आफ्टरवर्डला भेटा.')}</h1>
+          <p>{t('Explore a private sample library with reflections, recall cards and a connected Digital Brain.', 'विचारों, रिविज़न कार्ड और डिजिटल ब्रेन वाली नमूना लाइब्रेरी देखें।', 'विचार, उजळणी कार्डे आणि डिजिटल ब्रेन असलेले नमुना ग्रंथालय पहा.')}</p>
+          <div className="intro-actions">
+            <button className="start disabled:opacity-50" disabled={busy} onClick={() => void enterJudge()}>
+              {busy ? t('Opening demo…', 'डेमो खुल रहा है…', 'डेमो उघडत आहे…') : t('Enter as judge', 'जज के रूप में प्रवेश करें', 'परीक्षक म्हणून प्रवेश करा')} <ArrowRight size={20}/>
+            </button>
+          </div>
+          {error && <p role="alert" className="text-clay-deep">{error}</p>}
+        </div>
+      </section>
+    </main>
+  );
 
   return (
     <main className="welcome">
@@ -186,6 +221,7 @@ export function WelcomeAuth({
                 {t('How it works', 'कैसे इस्तेमाल करें', 'कसे वापरावे')}
               </button>
             </div>
+            <a href="?judge=1" className="inline-flex text-sm font-bold text-forest underline underline-offset-4 mt-5">{t('Judge access', 'जज के लिए', 'परीक्षकांसाठी')}</a>
           </div>
         ) : (
           <form
