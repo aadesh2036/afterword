@@ -70,6 +70,7 @@ async function encodeCompactCover(uri: string): Promise<string> {
 
 export function CoverEditor({
   visible,
+  initialOrganization = 'date',
   initialTitle,
   initialAuthor,
   initialCover,
@@ -79,13 +80,19 @@ export function CoverEditor({
   onSave,
 }: {
   visible: boolean;
+  initialOrganization?: 'date' | 'chapter';
   initialTitle: string;
   initialAuthor?: string;
   initialCover?: BookCoverData;
   editDetails?: boolean;
   saving?: boolean;
   onClose: () => void;
-  onSave: (result: { title: string; author?: string; cover: BookCoverData }) => void;
+  onSave: (result: {
+    title: string;
+    author?: string;
+    cover: BookCoverData;
+    organization: 'date' | 'chapter';
+  }) => void;
 }) {
   const { t } = useAppLanguage();
   const labels: Record<string, string> = {
@@ -105,6 +112,7 @@ export function CoverEditor({
     Cloth: t('Cloth', 'कपड़ा', 'कापड'),
   };
   const start = resolveCover(initialCover);
+  const [organization, setOrganization] = useState(initialOrganization);
   const [title, setTitle] = useState(initialTitle);
   const [author, setAuthor] = useState(initialAuthor ?? '');
   const [color, setColor] = useState<CoverColor>(start.color);
@@ -183,7 +191,7 @@ export function CoverEditor({
             <View style={{ flex: 1 }}>
               <Text accessibilityRole="header" style={styles.sheetTitle}>
                 {editDetails
-                  ? t('Edit book & cover', 'किताब और कवर बदलें', 'पुस्तक आणि मुखपृष्ठ बदला')
+                  ? t('Edit journal', 'डायरी बदलें', 'दैनंदिनी बदला')
                   : t('Choose book cover', 'कवर चुनें', 'मुखपृष्ठ निवडा')}
               </Text>
               <Text style={ui.small}>
@@ -291,6 +299,37 @@ export function CoverEditor({
                     maxLength={200}
                   />
                 </View>
+                <Text style={ui.label}>
+                  {t('Group reflections by', 'विचारों को समूह में रखें', 'विचारांचे गट करा')}
+                </Text>
+                <View
+                  style={[
+                    ui.row,
+                    { backgroundColor: c.mist, padding: 4, borderRadius: 16, gap: 4 },
+                  ]}
+                >
+                  {(['date', 'chapter'] as const).map((value) => (
+                    <TactilePress
+                      key={value}
+                      accessibilityState={{ selected: organization === value }}
+                      onPress={() => setOrganization(value)}
+                      style={{
+                        flex: 1,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        minHeight: 46,
+                        borderRadius: 12,
+                        backgroundColor: organization === value ? c.paper : 'transparent',
+                      }}
+                    >
+                      <Text style={ui.label}>
+                        {value === 'date'
+                          ? t('Date', 'तारीख', 'तारीख')
+                          : t('Chapter', 'अध्याय', 'प्रकरण')}
+                      </Text>
+                    </TactilePress>
+                  ))}
+                </View>
               </View>
             )}
 
@@ -371,10 +410,15 @@ export function CoverEditor({
           </ScrollView>
 
           <TactilePress
-            accessibilityLabel={t('Save book cover', 'कवर सहेजें', 'मुखपृष्ठ जतन करा')}
+            accessibilityLabel={
+              editDetails
+                ? t('Save changes', 'बदलाव सहेजें', 'बदल जतन करा')
+                : t('Save book cover', 'कवर सहेजें', 'मुखपृष्ठ जतन करा')
+            }
             disabled={saving || encoding || (editDetails && !title.trim())}
             onPress={() =>
               onSave({
+                organization,
                 title: (editDetails ? title : initialTitle).trim(),
                 author: (editDetails ? author : (initialAuthor ?? '')).trim() || undefined,
                 cover: { color, pattern, ...(image ? { image } : {}) },

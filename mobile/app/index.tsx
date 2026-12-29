@@ -1,3 +1,4 @@
+import { journalWarning, applyReflectionChange } from '../shared/reflections';
 import { useTourHint } from '../shared/useTourHint';
 import { Account } from '../components/Account';
 import { Brain } from '../components/Brain';
@@ -18,7 +19,7 @@ import { BookSuggestions } from '../components/BookSuggestions';
 import { CoverEditor } from '../components/CoverEditor';
 import { WordBubble } from '../components/WordBubble';
 import { WordLibrary } from '../components/WordLibrary';
-import { MotionModal, SectionRise, TactilePress, ToastBanner } from '../components/Motion';
+import { SectionRise, TactilePress, ToastBanner } from '../components/Motion';
 import { AuthView } from '../components/AuthView';
 import { Welcome } from '../components/Welcome';
 import { Reading } from '../components/Reading';
@@ -113,6 +114,7 @@ function ReaderHome() {
   const [chapters, setChapters] = useState(false);
   const [cover, setCover] = useState<BookCover>({ color: 'sage', pattern: 'arc' });
   const [mode, setMode] = useState<'direct' | 'guided'>();
+  const [connectionsRevision, refreshConnections] = useState(0);
   const [selected, setSelected] = useState<Entry>();
   const book = data?.book;
 
@@ -214,9 +216,28 @@ function ReaderHome() {
     if (wasNew) showToast(t('Book journal created', 'डायरी बन गई', 'दैनंदिनी तयार झाली'));
   }
 
+  function deleteBook(target: Book) {
+    if (!data || busy) return;
+    Alert.alert(t('Delete journal', 'डायरी हटाएँ', 'दैनंदिनी हटवा'), journalWarning(target.title, t), [
+      { text: t('Cancel', 'रद्द करें', 'रद्द करा'), style: 'cancel' },
+      {
+        text: t('Delete', 'हटाएँ', 'हटवा'),
+        style: 'destructive',
+        onPress: () =>
+          void run(async () => {
+            await request('/books/' + target._id, data.token, undefined, 'DELETE');
+            const remaining = await library(data.token);
+            setData(remaining);
+            if (!remaining.book || target._id === data.book?._id) go('Home');
+            showToast(t('Journal deleted', 'डायरी हटा दी', 'दैनंदिनी हटवली'));
+          }),
+      },
+    ]);
+  }
+
   async function saveBookEdit(
     target: Book,
-    patch: { title: string; author?: string; cover: BookCover },
+    patch: { organization: Book['organization']; title: string; author?: string; cover: BookCover },
   ) {
     if (!data) return;
     setSavingCover(true);
@@ -225,6 +246,7 @@ function ReaderHome() {
         '/books/' + target._id,
         data.token,
         {
+          organization: patch.organization,
           title: patch.title,
           author: patch.author ?? null,
           cover: {
@@ -244,7 +266,7 @@ function ReaderHome() {
         };
       });
       setEditingBook(undefined);
-      showToast(t('Book cover updated', 'कवर बदल गया', 'मुखपृष्ठ बदलले'));
+      showToast(t('Journal updated', 'डायरी बदल गई', 'दैनंदिनी बदलली'));
     } catch (error) {
       Alert.alert(
         'Could not update book',
@@ -511,6 +533,7 @@ function ReaderHome() {
             add={() => setAdding(true)}
             choose={(id) => run(() => choose(id))}
             editBook={setEditingBook}
+            deleteBook={deleteBook}
             discover={() => setDiscoverOpen(true)}
           />
         ) : tab === 'Recall' ? (
@@ -527,13 +550,21 @@ function ReaderHome() {
         ) : (
           <JournalEntries
             brain={() => setBrain(true)}
-            key={book._id + ':' + data.entries.length}
+            key={book._id + book.organization + (data.entries[0]?._id ?? '')}
             book={book}
             entries={data.entries}
             reflect={() => setMode('direct')}
             open={setSelected}
             editCover={() => setEditingBook(book)}
-            connections={<Connections token={data.token} bookId={book._id} />}
+            deleteBook={() => deleteBook(book)}
+            connections={
+              <Connections
+                key={connectionsRevision}
+                openEntry={setSelected}
+                token={data.token}
+                bookId={book._id}
+              />
+            }
           />
         )}
         {mode && book && (
@@ -558,27 +589,35 @@ function ReaderHome() {
             }}
           />
         )}
-        {selected && book && (
-          <MotionModal onRequestClose={() => setSelected(undefined)} animationType="slide">
-            <Page>
-              <EntryDetails
-                book={book}
-                entry={selected}
-                tab={tab}
-                back={() => setSelected(undefined)}
-              />
-            </Page>
-          </MotionModal>
+        {selected && (
+          <EntryDetails
+            entry={selected}
+            title={
+              data.books.find((b) => b._id === selected.book)?.title ??
+              t('Journal', 'डायरी', 'दैनंदिनी')
+            }
+            token={data.token}
+            close={() => setSelected(undefined)}
+            changed={(updated, message) => {
+              setData((prev) => applyReflectionChange(prev, selected, updated));
+              refreshConnections((v) => v + 1);
+              setSelected(undefined);
+              showToast(message);
+            }}
+          />
         )}
         {editingBook && (
           <CoverEditor
             visible
             editDetails
             saving={savingCover}
+            initialOrganization={editingBook.organization}
             initialTitle={editingBook.title}
             initialAuthor={editingBook.author}
             initialCover={editingBook.cover}
-            onClose={() => setEditingBook(undefined)}
+            onClose={() => {
+              if (!savingCover) setEditingBook(undefined);
+            }}
             onSave={(patch) => void saveBookEdit(editingBook, patch)}
           />
         )}

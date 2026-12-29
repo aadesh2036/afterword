@@ -11,14 +11,7 @@ export type Book = {
   organization: 'date' | 'chapter';
   cover?: BookCover;
 };
-export type Entry = {
-  _id: string;
-  original: string;
-  passage?: string;
-  chapter?: string;
-  createdAt: string;
-  approved?: { note?: string };
-};
+export type { Entry } from '../shared/reflections';
 export type BookSuggestion = {
   title: string;
   author: string;

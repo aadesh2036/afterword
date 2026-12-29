@@ -9,14 +9,7 @@ export type Book = {
   cover?: BookCoverData;
 };
 
-export type Entry = {
-  _id: string;
-  original: string;
-  passage?: string;
-  chapter?: string;
-  createdAt: string;
-  approved?: { note?: string };
-};
+export type { Entry } from '../../../mobile/shared/reflections';
 
 export type Reader = { name?: string; weeklyGoal?: number; email: string; currentBook: string | null; language: Language };
 export type Turn = { reader: string; assistant: string };

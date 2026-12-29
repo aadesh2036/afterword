@@ -1,4 +1,3 @@
-import { MotionModal } from './Motion';
 import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
@@ -6,8 +5,7 @@ import { request, type Entry } from '../services/journal';
 import { Text, View } from 'react-native';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { TactilePress } from './Motion';
-import { Page, ui, palette as c } from './JournalUI';
-import { EntryDetails } from './LibraryViews';
+import { ui, palette as c } from './JournalUI';
 
 type Source = { book: string; id: string; title: string; text: string };
 type Card = {
@@ -20,10 +18,9 @@ type Card = {
 };
 type Feed = { cards: Card[]; retry: boolean; pending: boolean };
 
-function useConnections(token: string) {
+function useConnections(token: string, openEntry: (entry: Entry) => void) {
   const [feed, setFeed] = useState<Feed>();
   const { t } = useAppLanguage();
-  const [original, setOriginal] = useState<{ source: Source; entry: Entry }>();
   const [error, setError] = useState(false);
   const [revision, refresh] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -56,7 +53,7 @@ function useConnections(token: string) {
     try {
       if (typeof action === 'object' && 'id' in action) {
         const entry = await request<Entry>('/books/' + action.book + '/items/' + action.id, token);
-        setOriginal({ entry, source: action });
+        openEntry(entry);
       } else {
         if (typeof action === 'object')
           await request('/connections/' + action.dismiss, token, undefined, 'DELETE');
@@ -72,15 +69,21 @@ function useConnections(token: string) {
   return {
     canRefresh: !!error || paused,
     feed,
-    original,
     error: error && t('Could not update connections.', 'संबंध नहीं खुले।', 'धागे उघडले नाहीत.'),
     act,
     busy,
-    close: () => setOriginal(undefined),
   };
 }
 
-export function Connections({ token, bookId }: { token: string; bookId: string }) {
+export function Connections({
+  token,
+  bookId,
+  openEntry,
+}: {
+  token: string;
+  bookId: string;
+  openEntry: (entry: Entry) => void;
+}) {
   const { t } = useAppLanguage();
   const labels = {
     shared: t('Shared idea', 'समान विचार', 'समान विचार'),
@@ -88,7 +91,7 @@ export function Connections({ token, bookId }: { token: string; bookId: string }
     complement: t('Complementary ideas', 'पूरक विचार', 'पूरक विचार'),
     application: t('Idea in practice', 'विचार का उपयोग', 'विचाराचा वापर'),
   };
-  const { canRefresh, feed, original, error, act, busy, close } = useConnections(token);
+  const { canRefresh, feed, error, act, busy } = useConnections(token, openEntry);
   const [expanded, setExpanded] = useState<string | null>();
   const priority = (card: Card) => Number(card.pair.some((source) => source.book === bookId));
   const cards = [...(feed?.cards ?? [])].sort((a, b) => priority(b) - priority(a));
@@ -194,22 +197,6 @@ export function Connections({ token, bookId }: { token: string; bookId: string }
               : t('Retry discovery', 'फिर खोजें', 'पुन्हा शोधा')}
           </Text>
         </TactilePress>
-      )}
-      {original && (
-        <MotionModal onRequestClose={close} animationType="slide">
-          <Page>
-            <EntryDetails
-              book={{
-                _id: original.source.book,
-                title: original.source.title,
-                organization: 'date',
-              }}
-              entry={original.entry}
-              tab="Connections"
-              back={close}
-            />
-          </Page>
-        </MotionModal>
       )}
     </View>
   );

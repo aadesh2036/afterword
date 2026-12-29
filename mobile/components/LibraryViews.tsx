@@ -1,9 +1,11 @@
+import { useReflection, type ReflectionProps } from '../shared/useReflection';
+import { request } from '../services/journal';
 import { MotionModal } from './Motion';
 import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useState, type ReactNode } from 'react';
 import { localDate } from '../utils/localDate';
-import { Text, TouchableOpacity, View, StyleSheet, FlatList } from 'react-native';
+import { Alert, Text, TouchableOpacity, View, StyleSheet, FlatList } from 'react-native';
 import {
   ArrowLeft,
   BookOpen,
@@ -15,6 +17,7 @@ import {
   List,
   Orbit,
   PenLine,
+  Trash2,
   NotebookText,
   Palette,
   Search,
@@ -23,9 +26,37 @@ import {
 } from 'lucide-react-native';
 import { BookCover } from './BookCover';
 import { CoverEditor } from './CoverEditor';
-import { BookInfo, Button, Copy, Field, Heading, ui, palette as c } from './JournalUI';
+import { Page, BookInfo, Button, Copy, Field, Heading, ui, palette as c } from './JournalUI';
 import { SectionRise, ShelfSlide, TactilePress } from './Motion';
 import type { Book, BookCover as BookCoverData, Entry } from '../services/journal';
+
+function JournalActions({
+  edit,
+  remove,
+  compact = false,
+}: {
+  edit: () => void;
+  remove: () => void;
+  compact?: boolean;
+}) {
+  const { t } = useAppLanguage();
+  return (
+    <View style={[ui.row, { gap: 4, flexWrap: 'wrap' }]}>
+      <TactilePress onPress={edit} style={[styles.journalAction, { backgroundColor: c.mist }]}>
+        <PenLine size={16} color={c.forest} />
+        <Text style={[ui.small, { color: c.forest }]}>
+          {compact ? t('Edit', 'बदलें', 'बदला') : t('Edit journal', 'डायरी बदलें', 'दैनंदिनी बदला')}
+        </Text>
+      </TactilePress>
+      <TactilePress onPress={remove} style={styles.journalAction}>
+        <Trash2 size={16} color="#983E30" />
+        <Text style={[ui.small, { color: '#983E30' }]}>
+          {compact ? t('Delete', 'हटाएँ', 'हटवा') : t('Delete journal', 'डायरी हटाएँ', 'दैनंदिनी हटवा')}
+        </Text>
+      </TactilePress>
+    </View>
+  );
+}
 
 export function LibraryShelf({
   books,
@@ -33,6 +64,7 @@ export function LibraryShelf({
   add,
   choose,
   editBook,
+  deleteBook,
   discover,
 }: {
   books: Book[];
@@ -40,6 +72,7 @@ export function LibraryShelf({
   add: () => void;
   choose: (id: string) => void;
   editBook: (book: Book) => void;
+  deleteBook: (book: Book) => void;
   discover: () => void;
 }) {
   const { t } = useAppLanguage();
@@ -139,38 +172,39 @@ export function LibraryShelf({
           const active = book._id === current._id;
           return (
             <ShelfSlide key={book._id} index={index}>
-              <TactilePress
-                accessibilityState={{ selected: active }}
-                onPress={() => choose(book._id)}
-                scaleTo={0.985}
+              <View
                 style={[
                   styles.libraryCard,
+                  { flexDirection: 'column', alignItems: 'stretch' },
                   active && { backgroundColor: c.mist, borderColor: '#C9D6BD' },
                 ]}
               >
-                <View style={{ flex: 1 }}>
-                  <BookInfo book={book} compact>
-                    {active && (
-                      <View style={[ui.row, { gap: 4 }]}>
-                        <Check color={c.forest} size={14} />
-                        <Text style={[ui.small, { color: c.forest, fontSize: 12 }]}>
-                          {t('Currently reading', 'अभी पढ़ रहे हैं', 'सध्या वाचत आहात')}
-                        </Text>
-                      </View>
-                    )}
-                  </BookInfo>
-                </View>
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={`Edit cover and details for ${book.title}`}
-                  onPress={() => editBook(book)}
-                  hitSlop={6}
-                  style={styles.editBtn}
+                <TactilePress
+                  accessibilityState={{ selected: active }}
+                  onPress={() => choose(book._id)}
+                  scaleTo={0.985}
+                  style={ui.row}
                 >
-                  <Palette size={19} color={c.forest} />
-                </TouchableOpacity>
-                <ChevronRight size={19} color={c.secondary} />
-              </TactilePress>
+                  <View style={{ flex: 1 }}>
+                    <BookInfo book={book} compact>
+                      {active && (
+                        <View style={[ui.row, { gap: 4 }]}>
+                          <Check color={c.forest} size={14} />
+                          <Text style={[ui.small, { color: c.forest, fontSize: 12 }]}>
+                            {t('Currently reading', 'अभी पढ़ रहे हैं', 'सध्या वाचत आहात')}
+                          </Text>
+                        </View>
+                      )}
+                    </BookInfo>
+                  </View>
+                  <ChevronRight size={19} color={c.secondary} />
+                </TactilePress>
+                <JournalActions
+                  compact
+                  edit={() => editBook(book)}
+                  remove={() => deleteBook(book)}
+                />
+              </View>
             </ShelfSlide>
           );
         })}
@@ -453,6 +487,7 @@ export function JournalEntries({
   reflect,
   open,
   editCover,
+  deleteBook,
   connections,
   brain,
 }: {
@@ -460,7 +495,8 @@ export function JournalEntries({
   entries: Entry[];
   reflect: () => void;
   open: (entry: Entry) => void;
-  editCover?: () => void;
+  editCover: () => void;
+  deleteBook: () => void;
   connections: ReactNode;
   brain: () => void;
 }) {
@@ -498,21 +534,21 @@ export function JournalEntries({
       : b.localeCompare(a),
   );
   const visible = chapters || trimmed || date ? sections : sections.slice(0, count);
-  const opened = expanded === undefined ? visible[0] : expanded;
+  const opened =
+    expanded === undefined || (expanded !== null && !groups.has(expanded)) ? visible[0] : expanded;
   return (
     <>
       <Heading>{t('Your journal', 'आपकी डायरी', 'तुमची डायरी')}</Heading>
-      <View style={styles.libraryCard}>
-        <View style={{ flex: 1 }}>
-          <BookInfo book={book} compact onEditCover={editCover}>
-            <Text style={ui.small}>
-              {entries.length}{' '}
-              {entries.length === 1
-                ? t('reflection', 'विचार', 'विचार')
-                : t('reflections', 'विचार', 'विचार')}
-            </Text>
-          </BookInfo>
-        </View>
+      <View style={[styles.libraryCard, { flexDirection: 'column', alignItems: 'stretch' }]}>
+        <BookInfo book={book} compact>
+          <Text style={ui.small}>
+            {entries.length}{' '}
+            {entries.length === 1
+              ? t('reflection', 'विचार', 'विचार')
+              : t('reflections', 'विचार', 'विचार')}
+          </Text>
+        </BookInfo>
+        <JournalActions edit={editCover} remove={deleteBook} />
       </View>
       <Button
         title={t('New reflection', 'नया विचार लिखें', 'नवा विचार लिहा')}
@@ -691,72 +727,137 @@ export function JournalEntries({
   );
 }
 
-export function EntryDetails({
-  book,
-  entry,
-  back,
-  tab,
-}: {
-  book: Book;
-  entry: Entry;
-  back: () => void;
-  tab: string;
-}) {
-  const { t } = useAppLanguage();
+export function EntryDetails(props: ReflectionProps) {
+  const { entry, title, close } = props;
+  const { t, locale } = useAppLanguage();
+  const { labels, editing, toggleEdit, busy, fields, canSave, submit, conflict, error } =
+    useReflection(props, request, t);
+  function back() {
+    if (busy) return;
+    if (editing) toggleEdit();
+    else close();
+  }
+  function remove() {
+    Alert.alert(labels.remove, labels.warning, [
+      { text: labels.cancel, style: 'cancel' },
+      {
+        text: t('Delete', 'हटाएँ', 'हटवा'),
+        style: 'destructive',
+        onPress: () => void submit('DELETE'),
+      },
+    ]);
+  }
   return (
-    <>
-      <TactilePress
-        onPress={back}
-        style={[ui.row, { alignSelf: 'flex-start', minHeight: 48, paddingRight: 10 }]}
-      >
-        <ArrowLeft color={c.forest} size={23} />
-        <Text style={ui.label}>{t(`Back to ${tab}`, 'वापस', 'मागे')}</Text>
-      </TactilePress>
-      <PageGuide page="entry" />
-      <SectionRise style={{ gap: 6 }}>
-        <Text style={ui.eyebrow}>{t('Reflection', 'विचार', 'विचार')}</Text>
-        <Heading>{entry.chapter || book.title}</Heading>
-        <Text style={ui.small}>{new Date(entry.createdAt).toLocaleString()}</Text>
-      </SectionRise>
-      {!!entry.approved?.note && (
-        <SectionRise delay={50}>
-          <View style={[ui.panel, { backgroundColor: c.mist }]}>
-            <Text style={ui.label}>{t('My reflection', 'मेरा विचार', 'माझा विचार')}</Text>
-            <Text selectable style={ui.prose}>
-              {entry.approved.note}
-            </Text>
-          </View>
+    <MotionModal animationType="slide" onRequestClose={back}>
+      <Page screen={editing ? 'edit' : 'read'}>
+        <View style={[ui.row, { justifyContent: 'space-between' }]}>
+          <TactilePress
+            onPress={back}
+            disabled={busy}
+            style={[ui.row, { minHeight: 48, paddingRight: 10 }]}
+          >
+            <ArrowLeft color={c.forest} size={23} />
+            <Text style={ui.label}>{editing ? labels.cancel : t('Back', 'वापस', 'मागे')}</Text>
+          </TactilePress>
+          <PageGuide page="entry" />
+        </View>
+        <SectionRise style={{ gap: 6 }}>
+          <Text style={ui.eyebrow}>
+            {editing ? labels.edit : t('Reflection', 'विचार', 'विचार')}
+          </Text>
+          <Heading>{entry.chapter || title}</Heading>
+          <Text style={ui.small}>{new Date(entry.createdAt).toLocaleString(locale)}</Text>
         </SectionRise>
-      )}
-      {entry.original !== entry.approved?.note && (
-        <SectionRise delay={95}>
-          <View style={ui.panel}>
-            <View style={ui.row}>
-              <NotebookText color={c.forest} size={20} />
-              <Text style={ui.label}>{t('My words', 'मेरे शब्द', 'माझे शब्द')}</Text>
-            </View>
-            <Text selectable style={ui.prose}>
-              {entry.original}
-            </Text>
-          </View>
-        </SectionRise>
-      )}
-      {!!entry.passage && (
-        <SectionRise delay={135}>
-          <View style={ui.panel}>
-            <View style={ui.row}>
-              <BookOpen color={c.forest} size={20} />
-              <Text style={ui.label}>{t('Passage', 'अंश', 'उतारा')}</Text>
-            </View>
-            <View style={{ borderLeftWidth: 2, borderLeftColor: c.sage, paddingLeft: 12 }}>
-              <Text selectable style={ui.prose}>
-                {entry.passage}
+        {editing ? (
+          <>
+            {fields.map(({ key, label, value, maxLength, change }) => (
+              <View key={key} style={{ gap: 6 }}>
+                <Text style={ui.label}>{label}</Text>
+                <Field
+                  accessibilityLabel={label}
+                  multiline={key !== 'chapter'}
+                  editable={!busy}
+                  maxLength={maxLength}
+                  value={value}
+                  onChangeText={change}
+                />
+              </View>
+            ))}
+            <Text style={ui.small}>{labels.hint}</Text>
+            {!!error && (
+              <Text accessibilityRole="alert" style={[ui.body, { color: '#983E30' }]}>
+                {error}
               </Text>
+            )}
+            {conflict ? (
+              <Button title={labels.refresh} disabled={busy} onPress={() => void submit('GET')} />
+            ) : (
+              <Button title={labels.save} disabled={!canSave} onPress={() => void submit('PUT')} />
+            )}
+          </>
+        ) : (
+          <>
+            <View style={[ui.row, { flexWrap: 'wrap', gap: 4 }]}>
+              <TactilePress
+                disabled={busy}
+                onPress={toggleEdit}
+                style={[styles.journalAction, { backgroundColor: c.mist }]}
+              >
+                <PenLine size={16} color={c.forest} />
+                <Text style={[ui.small, { color: c.forest }]}>{labels.edit}</Text>
+              </TactilePress>
+              <TactilePress disabled={busy} onPress={remove} style={styles.journalAction}>
+                <Trash2 size={16} color="#983E30" />
+                <Text style={[ui.small, { color: '#983E30' }]}>{labels.remove}</Text>
+              </TactilePress>
             </View>
-          </View>
-        </SectionRise>
-      )}
-    </>
+            {!!error && (
+              <Text accessibilityRole="alert" style={[ui.body, { color: '#983E30' }]}>
+                {error}
+              </Text>
+            )}
+            {!!entry.approved?.note && (
+              <SectionRise delay={50}>
+                <View style={[ui.panel, { backgroundColor: c.mist }]}>
+                  <Text style={ui.label}>{t('My reflection', 'मेरा विचार', 'माझा विचार')}</Text>
+                  <Text selectable style={ui.prose}>
+                    {entry.approved.note}
+                  </Text>
+                </View>
+              </SectionRise>
+            )}
+            {entry.original !== entry.approved?.note && (
+              <SectionRise delay={95}>
+                <View style={ui.panel}>
+                  <View style={ui.row}>
+                    <NotebookText color={c.forest} size={20} />
+                    <Text style={ui.label}>{t('My words', 'मेरे शब्द', 'माझे शब्द')}</Text>
+                  </View>
+                  <Text selectable style={ui.prose}>
+                    {entry.original}
+                  </Text>
+                </View>
+              </SectionRise>
+            )}
+            {!!entry.passage && (
+              <SectionRise delay={135}>
+                <View style={ui.panel}>
+                  <View style={ui.row}>
+                    <BookOpen color={c.forest} size={20} />
+                    <Text style={ui.label}>{t('Passage', 'अंश', 'उतारा')}</Text>
+                  </View>
+                  <View style={{ borderLeftWidth: 2, borderLeftColor: c.sage, paddingLeft: 12 }}>
+                    <Text selectable style={ui.prose}>
+                      {entry.passage}
+                    </Text>
+                  </View>
+                </View>
+              </SectionRise>
+            )}
+          </>
+        )}
+      </Page>
+    </MotionModal>
   );
 }
 
@@ -794,11 +895,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E2DED0',
   },
-  editBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: c.background,
+  journalAction: {
+    flexDirection: 'row',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 10,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },

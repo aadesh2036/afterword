@@ -8,6 +8,7 @@ import {
   Orbit,
   PenLine,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { useAppLanguage } from '../i18n';
 import type { Book, Entry } from '../lib/api';
@@ -18,12 +19,25 @@ type Props = {
   token: string;
   book: Book;
   entries: Entry[];
+  onEdit: () => void;
+  onDelete: () => void;
+  connectionsRevision: number;
   onBrain: () => void;
   onReflect: () => void;
   onOpenEntry: (e: Entry) => void;
 };
 
-export function JournalView({ book, token, entries, onBrain, onOpenEntry, onReflect }: Props) {
+export function JournalView({
+  book,
+  token,
+  entries,
+  onEdit,
+  onDelete,
+  connectionsRevision,
+  onBrain,
+  onOpenEntry,
+  onReflect,
+}: Props) {
   const { t, locale } = useAppLanguage();
   const [links, setLinks] = useState(false);
   const [query, setQuery] = useState('');
@@ -65,7 +79,7 @@ export function JournalView({ book, token, entries, onBrain, onOpenEntry, onRefl
   return (
     <div className="animate-rise max-w-3xl mx-auto space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-auto break-words">
           <h1 className="text-3xl">{t('Your journal', 'आपकी डायरी', 'तुमची दैनंदिनी')}</h1>
           <p className="text-muted text-sm">
             {book.title} · {entries.length}{' '}
@@ -79,6 +93,22 @@ export function JournalView({ book, token, entries, onBrain, onOpenEntry, onRefl
           <PenLine size={16} />
           {t('New reflection', 'नया विचार', 'नवा विचार')}
         </button>
+        <div className="flex items-center gap-2 w-full border-t border-line pt-2">
+          <button
+            onClick={onEdit}
+            className="inline-flex items-center justify-center gap-2 px-3 rounded-xl min-h-11 bg-mist text-sm font-bold text-forest hover:bg-sage/50"
+          >
+            <PenLine size={16} />
+            {t('Edit journal', 'डायरी बदलें', 'दैनंदिनी बदला')}
+          </button>
+          <button
+            onClick={onDelete}
+            className="inline-flex items-center justify-center gap-2 px-3 rounded-xl min-h-11 text-sm font-bold text-clay-deep hover:bg-[#F6E2DD]"
+          >
+            <Trash2 size={16} />
+            {t('Delete journal', 'डायरी हटाएँ', 'दैनंदिनी हटवा')}
+          </button>
+        </div>
       </header>
       <button className="brain-link" onClick={onBrain}>
         <Orbit size={23} />
@@ -108,7 +138,12 @@ export function JournalView({ book, token, entries, onBrain, onOpenEntry, onRefl
         ))}
       </div>
       {links ? (
-        <Connections token={token} bookId={book._id} />
+        <Connections
+          key={connectionsRevision}
+          openEntry={onOpenEntry}
+          token={token}
+          bookId={book._id}
+        />
       ) : !entries.length ? (
         <p className="text-muted text-center py-12">
           {t(

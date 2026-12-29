@@ -1,4 +1,4 @@
-import {PageGuide} from './PageGuide';
+import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useRef, useState } from 'react';
 import { Check, ImagePlus, Trash2, X } from 'lucide-react';
@@ -16,6 +16,7 @@ import { BookCover } from './BookCover';
 import { ImageCropModal } from './ImageCropModal';
 
 export function CoverEditorModal({
+  initialOrganization = 'date',
   initialTitle,
   initialAuthor = '',
   initialCover,
@@ -24,13 +25,19 @@ export function CoverEditorModal({
   onClose,
   onSave,
 }: {
+  initialOrganization?: 'date' | 'chapter';
   initialTitle: string;
   initialAuthor?: string;
   initialCover?: BookCoverData;
   editDetails?: boolean;
   saving?: boolean;
   onClose: () => void;
-  onSave: (data: { title: string; author?: string; cover: BookCoverData }) => void;
+  onSave: (data: {
+    title: string;
+    author?: string;
+    cover: BookCoverData;
+    organization: 'date' | 'chapter';
+  }) => void;
 }) {
   const { t } = useAppLanguage();
   const labels: Record<string, string> = {
@@ -50,6 +57,7 @@ export function CoverEditorModal({
     Cloth: t('Cloth', 'कपड़ा', 'कापड'),
   };
   const start = resolveCover(initialCover);
+  const [organization, setOrganization] = useState(initialOrganization);
   const [title, setTitle] = useState(initialTitle);
   const [author, setAuthor] = useState(initialAuthor);
   const [color, setColor] = useState<CoverColor>(start.color);
@@ -60,13 +68,13 @@ export function CoverEditorModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
-      <div className="animate-rise w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-[28px] bg-paper p-6 flex flex-col gap-5">
+      <div className="animate-rise w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-[28px] bg-paper p-6 flex flex-col gap-5 [&>*]:shrink-0">
         <div className="flex items-center justify-between">
           <div>
-            <PageGuide page="cover"/>
+            <PageGuide page="cover" />
             <h2 className="text-xl font-bold text-ink">
               {editDetails
-                ? t('Edit book & cover', 'किताब और कवर बदलें', 'पुस्तक आणि मुखपृष्ठ बदला')
+                ? t('Edit journal', 'डायरी बदलें', 'दैनंदिनी बदला')
                 : t('Choose book cover', 'कवर चुनें', 'मुखपृष्ठ निवडा')}
             </h2>
             <p className="text-sm text-muted">
@@ -141,17 +149,41 @@ export function CoverEditorModal({
         {editDetails && (
           <div className="grid gap-3">
             <input
+              maxLength={300}
+              aria-label={t('Book title', 'किताब का नाम', 'पुस्तकाचे नाव')}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={t('Book title', 'किताब का नाम', 'पुस्तकाचे नाव')}
               className="h-12 rounded-2xl bg-ivory px-4 text-ink outline-none focus:ring-2 focus:ring-sage"
             />
             <input
+              maxLength={200}
+              aria-label={t('Author', 'लेखक', 'लेखक')}
               value={author}
               onChange={(e) => setAuthor(e.target.value)}
               placeholder={t('Author (optional)', 'लेखक (वैकल्पिक)', 'लेखक (ऐच्छिक)')}
               className="h-12 rounded-2xl bg-ivory px-4 text-ink outline-none focus:ring-2 focus:ring-sage"
             />
+            <fieldset>
+              <legend className="text-sm font-bold mb-2">
+                {t('Group reflections by', 'विचारों को समूह में रखें', 'विचारांचे गट करा')}
+              </legend>
+              <div className="flex rounded-2xl bg-mist p-1">
+                {(['date', 'chapter'] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={organization === value}
+                    className="flex-1 rounded-xl min-h-11 text-sm font-bold aria-pressed:bg-ivory aria-pressed:shadow-sm"
+                    onClick={() => setOrganization(value)}
+                  >
+                    {value === 'date'
+                      ? t('Date', 'तारीख', 'तारीख')
+                      : t('Chapter', 'अध्याय', 'प्रकरण')}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
           </div>
         )}
 
@@ -224,6 +256,7 @@ export function CoverEditorModal({
           disabled={saving || (editDetails && !title.trim())}
           onClick={() =>
             onSave({
+              organization,
               title: (editDetails ? title : initialTitle).trim(),
               author: (editDetails ? author : initialAuthor).trim() || undefined,
               cover: { color, pattern, ...(image ? { image } : {}) },

@@ -2,7 +2,7 @@ import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
 import { request, type Entry } from '../lib/api';
-import { ChevronRight, ArrowLeft } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 
 type Source = { book: string; id: string; title: string; text: string };
 type Card = {
@@ -15,10 +15,9 @@ type Card = {
 };
 type Feed = { cards: Card[]; retry: boolean; pending: boolean };
 
-function useConnections(token: string) {
+function useConnections(token: string, openEntry: (entry: Entry) => void) {
   const [feed, setFeed] = useState<Feed>();
   const { t } = useAppLanguage();
-  const [original, setOriginal] = useState<{ source: Source; entry: Entry; cardId: string }>();
   const [error, setError] = useState('');
   const [revision, refresh] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -53,7 +52,7 @@ function useConnections(token: string) {
     try {
       if (typeof action === 'object') {
         const entry = await request<Entry>('/books/' + action.book + '/items/' + action.id, token);
-        setOriginal({ entry, source: action, cardId });
+        openEntry(entry);
       } else {
         if (action === 'dismiss')
           await request('/connections/' + cardId, token, undefined, 'DELETE');
@@ -75,15 +74,21 @@ function useConnections(token: string) {
   return {
     canRefresh: !!error || paused,
     feed,
-    original,
     error,
     act,
     busy,
-    close: () => setOriginal(undefined),
   };
 }
 
-export function Connections({ token, bookId }: { token: string; bookId: string }) {
+export function Connections({
+  token,
+  bookId,
+  openEntry,
+}: {
+  token: string;
+  bookId: string;
+  openEntry: (entry: Entry) => void;
+}) {
   const { t } = useAppLanguage();
   const labels = {
     shared: t('Shared idea', 'समान विचार', 'समान विचार'),
@@ -91,7 +96,7 @@ export function Connections({ token, bookId }: { token: string; bookId: string }
     complement: t('Complementary ideas', 'पूरक विचार', 'पूरक विचार'),
     application: t('Idea in practice', 'विचार का उपयोग', 'विचाराचा वापर'),
   };
-  const { canRefresh, feed, original, error, act, busy, close } = useConnections(token);
+  const { canRefresh, feed, error, act, busy } = useConnections(token, openEntry);
   const current = (card: Card) => Number(card.pair.some((source) => source.book === bookId));
   const cards = [...(feed?.cards ?? [])].sort((a, b) => current(b) - current(a));
   if (!feed && !error)
@@ -124,62 +129,33 @@ export function Connections({ token, bookId }: { token: string; bookId: string }
                   className="shrink-0 group-open:rotate-90 transition-transform"
                 />
               </summary>
-              {original?.cardId === card._id ? (
-                <article className="rounded-2xl p-5 bg-ivory space-y-4">
-                  <button className="flex gap-2 items-center font-bold min-h-11" onClick={close}>
-                    <ArrowLeft size={18} />
-                    {t('Back to Connections', 'संबंधों पर वापस जाएँ', 'दुव्यांकडे परत जा')}
-                  </button>
-                  <h3 className="text-2xl">{original.source.title}</h3>
-                  <p className="text-muted">
-                    {[
-                      original.entry.chapter,
-                      new Date(original.entry.createdAt).toLocaleDateString(),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                  {original.entry.approved?.note && (
-                    <p className="prose-text">{original.entry.approved.note}</p>
-                  )}
-                  {original.entry.original !== original.entry.approved?.note && (
-                    <p className="prose-text">{original.entry.original}</p>
-                  )}
-                  {original.entry.passage && (
-                    <blockquote className="bg-cream p-4 rounded-xl">
-                      {original.entry.passage}
-                    </blockquote>
-                  )}
-                </article>
-              ) : (
-                <article className="p-5 space-y-4">
-                  <p className="prose-text">{card.explanation}</p>
-                  <div className="grid md:grid-cols-2 gap-3">
-                    {card.pair.map((s) => (
-                      <button
-                        key={s.id}
-                        disabled={busy}
-                        onClick={() => act(s, card._id)}
-                        className="bg-paper rounded-xl p-4 text-left hover:bg-mist"
-                      >
-                        <strong className="flex justify-between gap-2 mb-2">
-                          {s.title}
-                          <ChevronRight size={18} />
-                        </strong>
-                        {s.text}
-                      </button>
-                    ))}
-                  </div>
-                  {card.question && <p className="prose-text italic">{card.question}</p>}
-                  <button
-                    className="min-h-11 text-muted"
-                    disabled={busy}
-                    onClick={() => act('dismiss', card._id)}
-                  >
-                    {t('Dismiss', 'हटाएँ', 'बाजूला ठेवा')}
-                  </button>
-                </article>
-              )}
+              <article className="p-5 space-y-4">
+                <p className="prose-text">{card.explanation}</p>
+                <div className="grid md:grid-cols-2 gap-3">
+                  {card.pair.map((s) => (
+                    <button
+                      key={s.id}
+                      disabled={busy}
+                      onClick={() => act(s)}
+                      className="bg-paper rounded-xl p-4 text-left hover:bg-mist"
+                    >
+                      <strong className="flex justify-between gap-2 mb-2">
+                        {s.title}
+                        <ChevronRight size={18} />
+                      </strong>
+                      {s.text}
+                    </button>
+                  ))}
+                </div>
+                {card.question && <p className="prose-text italic">{card.question}</p>}
+                <button
+                  className="min-h-11 text-muted"
+                  disabled={busy}
+                  onClick={() => act('dismiss', card._id)}
+                >
+                  {t('Dismiss', 'हटाएँ', 'बाजूला ठेवा')}
+                </button>
+              </article>
             </details>
           ))
         : !error && (

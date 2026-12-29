@@ -255,15 +255,13 @@ export function LibraryView({
                 >
                   <Palette className="h-3.5 w-3.5" /> {t('Edit', 'बदलें', 'बदला')}
                 </button>
-                {books.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => onDeleteBook(book)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#F6E2DD] px-3 min-h-11 text-sm font-bold text-clay-deep"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" /> {t('Delete', 'हटाएँ', 'हटवा')}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => onDeleteBook(book)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#F6E2DD] px-3 min-h-11 text-sm font-bold text-clay-deep"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> {t('Delete', 'हटाएँ', 'हटवा')}
+                </button>
               </div>
             </div>
           );

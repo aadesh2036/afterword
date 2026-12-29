@@ -1,3 +1,5 @@
+import { ReflectionDialog } from './components/ReflectionDialog';
+import { journalWarning, applyReflectionChange } from '../../mobile/shared/reflections';
 import { useTourHint } from '../../mobile/shared/useTourHint';
 import { Account } from './components/Account';
 import { Brain } from './components/Brain';
@@ -19,7 +21,6 @@ import {
   NotebookText,
   Palette,
   History,
-  Trash2,
   UserRound,
   X,
 } from 'lucide-react';
@@ -85,6 +86,7 @@ export function App() {
   const [discoverOpen, setDiscoverOpen] = useState(false);
   const [wordsOpen, setWordsOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book>();
+  const [connectionsRevision, refreshConnections] = useState(0);
   const [selectedEntry, setSelectedEntry] = useState<Entry>();
   const previousTab = useRef<Tab>('Home');
   const [toast, setToast] = useState('');
@@ -241,7 +243,12 @@ export function App() {
 
   async function saveBookEdit(
     target: Book,
-    patch: { title: string; author?: string; cover: BookCoverData },
+    patch: {
+      organization: Book['organization'];
+      title: string;
+      author?: string;
+      cover: BookCoverData;
+    },
   ) {
     if (!data) return;
     setBusy(true);
@@ -251,6 +258,7 @@ export function App() {
         `/books/${target._id}`,
         data.token,
         {
+          organization: patch.organization,
           title: patch.title,
           author: patch.author ?? null,
           cover: {
@@ -271,7 +279,7 @@ export function App() {
           : prev,
       );
       setEditingBook(undefined);
-      showToast(t('Book cover updated', 'कवर बदल गया', 'मुखपृष्ठ बदलले'));
+      showToast(t('Journal updated', 'डायरी बदल गई', 'दैनंदिनी बदलली'));
     } catch (error) {
       setNotice(
         error instanceof Error ? error.message : 'Could not update your library. Please try again.',
@@ -282,23 +290,15 @@ export function App() {
   }
 
   async function deleteBook(target: Book) {
-    if (
-      !data ||
-      !window.confirm(
-        t(
-          `Delete “${target.title}” and all its reflections?`,
-          `“${target.title}” और इसके सभी विचार हटाएँ?`,
-          `“${target.title}” आणि त्यातील सर्व विचार हटवायचे?`,
-        ),
-      )
-    )
-      return;
+    if (!data || busy || !window.confirm(journalWarning(target.title, t))) return;
     setBusy(true);
     setNotice('');
     try {
       await request(`/books/${target._id}`, data.token, undefined, 'DELETE');
-      setData(await loadLibrary(data.token));
-      showToast(t('Book deleted', 'किताब हटा दी', 'पुस्तक हटवले'));
+      const remaining = await loadLibrary(data.token);
+      setData(remaining);
+      if (!remaining.book || data.book?._id === target._id) go('Home');
+      showToast(t('Journal deleted', 'डायरी हटा दी', 'दैनंदिनी हटवली'));
     } catch (error) {
       setNotice(
         error instanceof Error ? error.message : 'Could not update your library. Please try again.',
@@ -306,31 +306,6 @@ export function App() {
     } finally {
       setBusy(false);
     }
-  }
-
-  async function deleteEntry(entry: Entry) {
-    if (
-      !data?.book ||
-      !window.confirm(
-        t(
-          'Delete this reflection permanently?',
-          'यह विचार हमेशा के लिए हटाएँ?',
-          'हा विचार कायमचा हटवायचा?',
-        ),
-      )
-    )
-      return;
-    try {
-      await request(`/books/${data.book._id}/items/${entry._id}`, data.token, undefined, 'DELETE');
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not delete this reflection.');
-      return;
-    }
-    setData((prev) =>
-      prev ? { ...prev, entries: prev.entries.filter((e) => e._id !== entry._id) } : prev,
-    );
-    setSelectedEntry(undefined);
-    showToast(t('Reflection deleted', 'विचार हटा दिया', 'विचार हटवला'));
   }
 
   async function addSuggestedBook(s: BookSuggestion) {
@@ -653,7 +628,10 @@ export function App() {
           />
         ) : tab === 'Journal' ? (
           <JournalView
-            key={book._id + (data.entries[0]?._id ?? '')}
+            key={book._id + book.organization + (data.entries[0]?._id ?? '')}
+            onEdit={() => setEditingBook(book)}
+            onDelete={() => void deleteBook(book)}
+            connectionsRevision={connectionsRevision}
             token={data.token}
             book={book}
             entries={data.entries}
@@ -778,70 +756,30 @@ export function App() {
         <CoverEditorModal
           editDetails
           saving={busy}
+          initialOrganization={editingBook.organization}
           initialTitle={editingBook.title}
           initialAuthor={editingBook.author}
           initialCover={editingBook.cover}
-          onClose={() => setEditingBook(undefined)}
+          onClose={() => {
+            if (!busy) setEditingBook(undefined);
+          }}
           onSave={(patch) => void saveBookEdit(editingBook, patch)}
         />
       )}
 
-      {selectedEntry && book && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 p-4">
-          <div className="animate-rise w-full max-w-xl max-h-[88vh] overflow-y-auto rounded-[28px] bg-paper p-6 space-y-4">
-            <div className="sticky -top-6 -mx-1 px-1 bg-paper py-2 flex items-start justify-between gap-3">
-              <PageGuide page="entry" />
-              <div className="min-w-0">
-                <span className="text-xs font-bold tracking-wider text-forest">
-                  {t('REFLECTION', 'विचार', 'विचार')}
-                </span>
-                <h2 className="text-2xl font-bold text-ink line-clamp-2">
-                  {selectedEntry.chapter || book.title}
-                </h2>
-                <p className="text-xs text-muted">
-                  {new Date(selectedEntry.createdAt).toLocaleString()}
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label={t('Close reflection', 'विचार बंद करें', 'विचार बंद करा')}
-                onClick={() => setSelectedEntry(undefined)}
-                className="shrink-0 h-11 w-11 rounded-full bg-mist flex items-center justify-center text-ink"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            {selectedEntry.approved?.note && (
-              <div className="rounded-2xl bg-mist p-4 space-y-1">
-                <span className="text-xs font-bold text-forest">
-                  {t('My reflection', 'मेरा विचार', 'माझा विचार')}
-                </span>
-                <p className="prose-text">{selectedEntry.approved.note}</p>
-              </div>
-            )}
-            {selectedEntry.original !== selectedEntry.approved?.note && (
-              <div className="rounded-2xl bg-ivory p-4 space-y-1">
-                <span className="text-xs font-bold text-muted">
-                  {t('My words', 'मेरे शब्द', 'माझे शब्द')}
-                </span>
-                <p className="prose-text">{selectedEntry.original}</p>
-              </div>
-            )}
-            {selectedEntry.passage && (
-              <div className="rounded-2xl bg-cream p-4 space-y-1">
-                <span className="text-xs font-bold text-muted">{t('Passage', 'अंश', 'उतारा')}</span>
-                <p className="prose-text border-l-2 border-forest pl-3">{selectedEntry.passage}</p>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => void deleteEntry(selectedEntry)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#F6E2DD] px-4 py-2.5 text-sm font-bold text-clay-deep"
-            >
-              <Trash2 className="h-4 w-4" /> {t('Delete reflection', 'विचार हटाएँ', 'विचार हटवा')}
-            </button>
-          </div>
-        </div>
+      {selectedEntry && (
+        <ReflectionDialog
+          entry={selectedEntry}
+          title={data.books.find((b) => b._id === selectedEntry.book)?.title ?? tabNames.Journal}
+          token={data.token}
+          close={() => setSelectedEntry(undefined)}
+          changed={(updated, message) => {
+            setData((prev) => applyReflectionChange(prev, selectedEntry, updated));
+            refreshConnections((v) => v + 1);
+            setSelectedEntry(undefined);
+            showToast(message);
+          }}
+        />
       )}
 
       {notice && (
