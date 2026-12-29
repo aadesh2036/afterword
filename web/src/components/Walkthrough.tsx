@@ -23,7 +23,7 @@ const recordings = import.meta.glob<string>('../../../mobile/assets/guide/*-[0-9
 });
 const icons = [NotebookPen, Layers, ScanText, BookA, Library, Palette, UserRound, House];
 
-export function Walkthrough() {
+export function Walkthrough({ onOpen }: { onOpen: () => void }) {
   const { locale, t } = useAppLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
@@ -44,6 +44,7 @@ export function Walkthrough() {
       <button
         type="button"
         onClick={() => {
+          onOpen();
           dialog.current?.showModal();
           play(0);
         }}

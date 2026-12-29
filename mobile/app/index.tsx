@@ -1,3 +1,4 @@
+import { useTourHint } from '../shared/useTourHint';
 import { Account } from '../components/Account';
 import { Brain } from '../components/Brain';
 import { PageGuide } from '../components/PageGuide';
@@ -6,9 +7,9 @@ import { Connections } from '../components/Connections';
 import { Walkthrough, TourProvider, TourControls } from '../components/Walkthrough';
 import { useAppLanguage } from '../i18n';
 import * as SecureStore from 'expo-secure-store';
-import { Check, UserRound } from 'lucide-react-native';
+import { Check, UserRound, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Text, View } from 'react-native';
 import { BookInfo, Brand, Heading, Page, ui, palette as c } from '../components/JournalUI';
 import { Recall } from '../components/Recall';
 import { Dashboard, Navigation, type Tab } from '../components/JournalHome';
@@ -17,7 +18,7 @@ import { BookSuggestions } from '../components/BookSuggestions';
 import { CoverEditor } from '../components/CoverEditor';
 import { WordBubble } from '../components/WordBubble';
 import { WordLibrary } from '../components/WordLibrary';
-import { MotionModal, TactilePress, ToastBanner } from '../components/Motion';
+import { MotionModal, SectionRise, TactilePress, ToastBanner } from '../components/Motion';
 import { AuthView } from '../components/AuthView';
 import { Welcome } from '../components/Welcome';
 import { Reading } from '../components/Reading';
@@ -115,6 +116,32 @@ function ReaderHome() {
   const [selected, setSelected] = useState<Entry>();
   const book = data?.book;
 
+  const hintScreen =
+    !data ||
+    busy ||
+    tab !== 'Home' ||
+    profile ||
+    adding ||
+    brain ||
+    step >= 0 ||
+    mode ||
+    lookupOpen ||
+    wordLibOpen ||
+    editingBook ||
+    discoverOpen ||
+    selected
+      ? null
+      : book
+        ? 'home'
+        : 'setup';
+  const { message, dismiss, begin, activity, setActive } = useTourHint(hintScreen, t);
+
+  useEffect(() => {
+    setActive(AppState.currentState === 'active');
+    const sub = AppState.addEventListener('change', (state) => setActive(state === 'active'));
+    return () => sub.remove();
+  }, [setActive]);
+
   async function run(action: () => Promise<void>) {
     setBusy(true);
     try {
@@ -157,7 +184,9 @@ function ReaderHome() {
     setPassword('');
     setSignup(false);
     await SecureStore.setItemAsync(key, token);
-    setData(await library(token));
+    const loaded = await library(token);
+    begin(signup && !loaded.book);
+    setData(loaded);
   }
 
   async function choose(id?: string) {
@@ -300,7 +329,7 @@ function ReaderHome() {
 
   const creating = adding || !book;
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1 }} onTouchStart={activity} onTouchMove={activity}>
       <Page
         screen={profile ? 'profile' : brain ? 'brain' : creating ? 'create' : tab}
         scrollEnabled={!rotating}
@@ -319,6 +348,7 @@ function ReaderHome() {
           <View style={[ui.row, { gap: 5 }]}>
             {!brain && (profile || creating || tab !== 'Home') && (
               <PageGuide
+                beforeOpen={hintScreen === 'setup' ? dismiss : undefined}
                 page={
                   profile
                     ? 'profile'
@@ -334,7 +364,7 @@ function ReaderHome() {
             )}
             {!profile && !creating && (
               <>
-                {!brain && tab === 'Home' && <Walkthrough />}
+                {!brain && tab === 'Home' && <Walkthrough onOpen={dismiss} />}
                 <WordBubble
                   hideButton={!brain && tab === 'Home'}
                   open={lookupOpen}
@@ -375,6 +405,48 @@ function ReaderHome() {
             </TactilePress>
           </View>
         </Brand>
+        {message && (
+          <SectionRise style={{ alignSelf: 'flex-end', maxWidth: 350, width: '100%' }}>
+            {/* The 44px headphones sit one gap and a 48px profile button from the right. */}
+            <View
+              style={{
+                position: 'absolute',
+                top: -7,
+                right: 68,
+                width: 14,
+                height: 14,
+                backgroundColor: c.forest,
+                transform: [{ rotate: '45deg' }],
+              }}
+            />
+            <View
+              style={[
+                ui.row,
+                {
+                  backgroundColor: c.forest,
+                  borderRadius: 16,
+                  paddingLeft: 16,
+                  paddingVertical: 5,
+                  gap: 4,
+                },
+              ]}
+            >
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[ui.small, { color: c.paper, flex: 1 }]}
+              >
+                {message}
+              </Text>
+              <TactilePress
+                accessibilityLabel={t('Dismiss hint', 'सुझाव हटाएँ', 'सूचना बंद करा')}
+                style={{ padding: 13 }}
+                onPress={dismiss}
+              >
+                <X size={18} color={c.paper} />
+              </TactilePress>
+            </View>
+          </SectionRise>
+        )}
         {profile ? (
           <Account
             reader={data.reader}

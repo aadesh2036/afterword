@@ -24,7 +24,7 @@ import { request } from '../lib/api';
 export function WelcomeAuth({
   onAuthenticated,
 }: {
-  onAuthenticated: (token: string) => Promise<void>;
+  onAuthenticated: (token: string, signup: boolean) => Promise<void>;
 }) {
   const { t, locale } = useAppLanguage();
   const [stage, setStage] = useState<'welcome' | 'auth'>('welcome');
@@ -109,7 +109,7 @@ export function WelcomeAuth({
         setSignup(false);
       }
       const { token } = await request<{ token: string }>('/auth/login', '', credentials);
-      await onAuthenticated(token);
+      await onAuthenticated(token, signup);
     } catch (err) {
       setError(
         err instanceof Error

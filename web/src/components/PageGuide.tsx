@@ -9,7 +9,13 @@ const recordings = import.meta.glob<string>('../../../mobile/assets/guide/*-[a-z
   import: 'default',
   query: '?url',
 });
-export function PageGuide({ page }: { page: keyof typeof pages }) {
+export function PageGuide({
+  page,
+  beforeOpen,
+}: {
+  page: keyof typeof pages;
+  beforeOpen?: () => void;
+}) {
   const { locale, t } = useAppLanguage();
   const audio = useRef<HTMLAudioElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
@@ -22,6 +28,7 @@ export function PageGuide({ page }: { page: keyof typeof pages }) {
         title={title}
         className="inline-grid place-items-center shrink-0 h-11 w-11 rounded-full text-forest bg-mist"
         onClick={() => {
+          beforeOpen?.();
           dialog.current?.showModal();
           const player = audio.current!;
           player.currentTime = 0;

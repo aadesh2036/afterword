@@ -23,13 +23,16 @@ export function TourProvider({ children }: { children: ReactNode }) {
   return <TourContext.Provider value={{ step, setStep }}>{children}</TourContext.Provider>;
 }
 
-export function Walkthrough() {
+export function Walkthrough({ onOpen }: { onOpen: () => void }) {
   const { t } = useAppLanguage();
   const { setStep, mark } = useTour();
   return (
     <TactilePress
       accessibilityLabel={t('Audio tour', 'ऑडियो गाइड', 'ऑडिओ गाइड')}
-      onPress={() => setStep(0)}
+      onPress={() => {
+        onOpen();
+        setStep(0);
+      }}
       style={[
         {
           width: 44,

@@ -1,3 +1,4 @@
+import { useTourHint } from '../../mobile/shared/useTourHint';
 import { Account } from './components/Account';
 import { Brain } from './components/Brain';
 import { PageGuide } from './components/PageGuide';
@@ -98,6 +99,42 @@ export function App() {
   const [pickingNewCover, setPickingNewCover] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const hintScreen =
+    !data ||
+    tab !== 'Home' ||
+    creating ||
+    mode ||
+    lookupOpen ||
+    discoverOpen ||
+    wordsOpen ||
+    editingBook ||
+    selectedEntry ||
+    pickingNewCover ||
+    busy
+      ? null
+      : data.book
+        ? 'home'
+        : 'setup';
+  const { message, dismiss, begin, activity, setActive } = useTourHint(hintScreen, t);
+
+  useEffect(() => {
+    const visibility = () => setActive(!document.hidden && window.scrollY < 24);
+    const scroll = () => {
+      activity();
+      visibility();
+    };
+    const events = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'input'];
+    visibility();
+    document.addEventListener('visibilitychange', visibility);
+    window.addEventListener('scroll', scroll);
+    for (const event of events) window.addEventListener(event, activity, { passive: true });
+    return () => {
+      document.removeEventListener('visibilitychange', visibility);
+      window.removeEventListener('scroll', scroll);
+      for (const event of events) window.removeEventListener(event, activity);
+    };
+  }, [activity, setActive]);
+
   function showToast(msg: string) {
     window.clearTimeout(toastTimer.current);
     setToast(msg);
@@ -118,9 +155,12 @@ export function App() {
       .finally(() => setBooting(false));
   }, []);
 
-  async function onAuthenticated(token: string) {
+  async function onAuthenticated(token: string, signup: boolean) {
     localStorage.setItem(TOKEN_KEY, token);
-    setData(await loadLibrary(token));
+    const library = await loadLibrary(token);
+    if (signup) window.scrollTo(0, 0);
+    begin(signup && !library.book);
+    setData(library);
     go('Home');
   }
 
@@ -188,6 +228,7 @@ export function App() {
       setCreating(false);
       setData(await loadLibrary(data.token));
       setTab('Home');
+      if (!data.book) window.scrollTo(0, 0);
       showToast(t('Book journal created', 'डायरी बन गई', 'दैनंदिनी तयार झाली'));
     } catch (error) {
       setNotice(
@@ -363,23 +404,26 @@ export function App() {
             </nav>
           )}
           <div className="flex gap-2 items-center">
-            {tab === 'Account' ? (
-              <PageGuide page="profile" />
-            ) : tab === 'Brain' ? null : !showCreate && tab === 'Home' ? (
-              <Walkthrough />
-            ) : (
-              <PageGuide
-                page={
-                  showCreate
-                    ? 'create'
-                    : tab === 'Library'
-                      ? 'library'
-                      : tab === 'Recall'
-                        ? 'recall'
-                        : 'journal'
-                }
-              />
-            )}
+            <div className={message ? 'tour-anchor' : 'contents'}>
+              {tab === 'Account' ? (
+                <PageGuide page="profile" />
+              ) : tab === 'Brain' ? null : !showCreate && tab === 'Home' ? (
+                <Walkthrough onOpen={dismiss} />
+              ) : (
+                <PageGuide
+                  beforeOpen={hintScreen === 'setup' ? dismiss : undefined}
+                  page={
+                    showCreate
+                      ? 'create'
+                      : tab === 'Library'
+                        ? 'library'
+                        : tab === 'Recall'
+                          ? 'recall'
+                          : 'journal'
+                  }
+                />
+              )}
+            </div>
             {book && (
               <>
                 <WordBubble
@@ -417,6 +461,20 @@ export function App() {
             </button>
           </div>
         </div>
+        {message && (
+          <div className="max-w-6xl mx-auto flex justify-end">
+            <div className="tour-tip animate-rise">
+              <span role="status">{message}</span>
+              <button
+                type="button"
+                aria-label={t('Dismiss hint', 'सुझाव हटाएँ', 'सूचना बंद करा')}
+                onClick={dismiss}
+              >
+                <X size={18} />
+              </button>
+            </div>
+          </div>
+        )}
       </header>
       <main className="w-full max-w-6xl mx-auto px-4 sm:px-8 pt-5 md:pt-9 pb-28 md:pb-12">
         {tab === 'Account' ? (

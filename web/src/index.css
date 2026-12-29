@@ -855,3 +855,39 @@ blockquote {
   .settings-row:hover { color:#96602a; }
   .solid:enabled:hover, .round:hover { box-shadow:0 4px 14px #15382b22; }
 }
+
+.tour-anchor {
+  display: flex;
+  position: relative;
+  flex-shrink: 0;
+}
+.tour-anchor > button {
+  box-shadow: 0 0 0 3px #e7b765;
+}
+.tour-anchor::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 7px);
+  left: 50%;
+  margin-left: -9px;
+  border-bottom: 10px solid #214c3b;
+  border-inline: 9px solid transparent;
+}
+.tour-tip {
+  display: flex;
+  align-items: center;
+  padding: 4px 4px 4px 16px;
+  margin-top: 16px;
+  max-width: min(100%, 350px);
+  background: #214c3b;
+  color: #fffefa;
+  font-weight: 700;
+  font-size: .94rem;
+  border-radius: 16px;
+}
+.tour-tip button {
+  min-width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
