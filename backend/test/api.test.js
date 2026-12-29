@@ -1058,3 +1058,21 @@ test('profile, credential rotation, private progress, ideas and account removal'
   for (const model of [Item, Book, Session, Connection, WordEntry]) assert.equal(await model.countDocuments({ owner }), 0);
   await client.get('/me').set(other).expect(200);
 });
+
+test('judge login provides separate ready-to-use sample journals', async () => {
+  const first = (await api.post('/auth/judge').send({}).expect(200)).body;
+  const second = (await api.post('/auth/judge').send({}).expect(200)).body;
+  const a = { Authorization: 'Bearer ' + first.token };
+  const b = { Authorization: 'Bearer ' + second.token };
+  const reader = (await api.get('/me').set(a).expect(200)).body;
+  const books = (await api.get('/books').set(a).expect(200)).body;
+  assert.equal(books.length, 2);
+  assert.equal((await api.get('/books/' + reader.currentBook + '/recall').set(a).expect(200)).body.cards.length, 1);
+  assert.equal((await api.get('/me/ideas').set(a).expect(200)).body.nodes.length, 2);
+  assert.equal((await api.get('/connections').set(a).expect(200)).body.cards.length, 1);
+  const entries = (await api.get('/books/' + reader.currentBook + '/items').set(a).expect(200)).body;
+  assert.equal(entries.length, 1);
+  await api.delete('/books/' + reader.currentBook).set(b).expect(404);
+  await api.delete('/books/' + reader.currentBook).set(a).expect(204);
+  assert.equal((await api.get('/books').set(b).expect(200)).body.length, 2);
+});

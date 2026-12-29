@@ -99,7 +99,8 @@ export function AppLanguageProvider({ children }: { children: ReactNode }) {
   const [locale, setLocale] = useState(() => {
     try {
       const saved = localStorage.getItem(storageKey);
-      return locales.find((code) => code === saved);
+      return locales.find((code) => code === saved) ??
+        (new URLSearchParams(window.location.search).get('judge') === '1' ? 'en' : undefined);
     } catch {
       return undefined;
     }
