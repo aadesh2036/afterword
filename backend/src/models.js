@@ -8,6 +8,8 @@ const text = (maxlength, required = false) => ({ type: String, trim: true, maxle
 
 const reader = new Schema({
   email: { ...text(254, true), lowercase: true, unique: true },
+  name: text(60),
+  weeklyGoal: { type: Number, min: 1, max: 7, default: 4 },
   passwordHash: { type: String, required: true, select: false },
   language: { type: String, enum: Object.keys(languages), default: 'en' },
   currentBook: { type: Schema.Types.ObjectId, ref: 'Book', default: null },
@@ -100,6 +102,7 @@ item.index({ owner: 1, book: 1, _id: -1 });
 item.index({ owner: 1, book: 1, kind: 1, _id: -1 });
 item.index({ owner: 1, book: 1, dueOn: 1 });
 
+item.index({ owner: 1, kind: 1, _id: -1 });
 item.index({ owner: 1, recallState: 1, _id: -1 });
 item.index({ owner: 1, discovery: 1, _id: 1 });
 item.index({ owner: 1, 'insight.concepts': 1 });

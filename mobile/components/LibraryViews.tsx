@@ -1,8 +1,9 @@
+import { MotionModal } from './Motion';
 import { PageGuide } from './PageGuide';
-import { useAppLanguage, AppLanguageButton } from '../i18n';
+import { useAppLanguage } from '../i18n';
 import { useState, type ReactNode } from 'react';
 import { localDate } from '../utils/localDate';
-import { Text, TouchableOpacity, View, StyleSheet, Modal, FlatList } from 'react-native';
+import { Text, TouchableOpacity, View, StyleSheet, FlatList } from 'react-native';
 import {
   ArrowLeft,
   BookOpen,
@@ -12,20 +13,19 @@ import {
   ChevronRight,
   ChevronDown,
   List,
-  LogOut,
+  Orbit,
   PenLine,
   NotebookText,
   Palette,
   Search,
   Sparkles,
-  UserRound,
   X,
 } from 'lucide-react-native';
 import { BookCover } from './BookCover';
 import { CoverEditor } from './CoverEditor';
 import { BookInfo, Button, Copy, Field, Heading, ui, palette as c } from './JournalUI';
 import { SectionRise, ShelfSlide, TactilePress } from './Motion';
-import type { Book, BookCover as BookCoverData, Entry, Reader } from '../services/journal';
+import type { Book, BookCover as BookCoverData, Entry } from '../services/journal';
 
 export function LibraryShelf({
   books,
@@ -391,7 +391,12 @@ function JournalDate({
           </TactilePress>
         )}
       </View>
-      <Modal visible={show} animationType="slide" transparent onRequestClose={() => setShow(false)}>
+      <MotionModal
+        visible={show}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShow(false)}
+      >
         <View style={{ flex: 1, backgroundColor: '#12231270', justifyContent: 'flex-end' }}>
           <View style={[ui.panel, { height: '80%', paddingBottom: 36 }]}>
             <View style={ui.row}>
@@ -437,7 +442,7 @@ function JournalDate({
             />
           </View>
         </View>
-      </Modal>
+      </MotionModal>
     </>
   );
 }
@@ -449,6 +454,7 @@ export function JournalEntries({
   open,
   editCover,
   connections,
+  brain,
 }: {
   book: Book;
   entries: Entry[];
@@ -456,6 +462,7 @@ export function JournalEntries({
   open: (entry: Entry) => void;
   editCover?: () => void;
   connections: ReactNode;
+  brain: () => void;
 }) {
   const { t, locale } = useAppLanguage();
   const [query, setQuery] = useState('');
@@ -511,6 +518,12 @@ export function JournalEntries({
         title={t('New reflection', 'नया विचार लिखें', 'नवा विचार लिहा')}
         icon={<PenLine color={c.paper} size={21} />}
         onPress={reflect}
+      />
+      <Button
+        title={t('Digital Brain', 'विचारों का नक्शा', 'विचारांचा नकाशा')}
+        onPress={brain}
+        light
+        icon={<Orbit size={21} color={c.forest} />}
       />
       <View style={[ui.row, { backgroundColor: c.mist, borderRadius: 18, padding: 4, gap: 4 }]}>
         {[false, true].map((isLinks) => (
@@ -674,45 +687,6 @@ export function JournalEntries({
           )}
         </>
       )}
-    </>
-  );
-}
-
-export function Account({
-  reader,
-  back,
-  signOut,
-}: {
-  reader: Reader;
-  back: () => void;
-  signOut: () => void;
-}) {
-  const { t } = useAppLanguage();
-  return (
-    <>
-      <Heading>{t('Account', 'खाता', 'खाते')}</Heading>
-      <SectionRise>
-        <View style={[ui.panel, { alignItems: 'center', paddingVertical: 26, gap: 12 }]}>
-          <View style={[styles.roundIcon, { width: 76, height: 76, borderRadius: 38 }]}>
-            <UserRound color={c.forest} size={35} />
-          </View>
-          <Text style={[ui.label, { textAlign: 'center' }]}>{reader.email}</Text>
-          <AppLanguageButton />
-        </View>
-      </SectionRise>
-      <SectionRise delay={60} style={{ gap: 10 }}>
-        <Button
-          light
-          title={t('Back', 'वापस', 'मागे')}
-          icon={<ArrowLeft color={c.forest} size={20} />}
-          onPress={back}
-        />
-        <Button
-          title={t('Sign out', 'लॉग आउट करें', 'लॉग आउट करा')}
-          icon={<LogOut color={c.paper} />}
-          onPress={signOut}
-        />
-      </SectionRise>
     </>
   );
 }

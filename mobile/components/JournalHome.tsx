@@ -19,6 +19,8 @@ import {
   BookOpen,
   ChevronRight,
   House,
+  UserRound,
+  Orbit,
   BookA,
   ArrowLeftRight,
   NotebookText,
@@ -26,22 +28,23 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import { BookInfo, ui, palette as c } from './JournalUI';
-import {
-  SectionRise,
-  SPRING_SNAP,
-  SPRING_TACTILE,
-  TactilePress,
-  useSafeMotion,
-} from './Motion';
+import { SectionRise, SPRING_SNAP, SPRING_TACTILE, TactilePress, useSafeMotion } from './Motion';
 import type { Book, Entry } from '../services/journal';
 
-const tabs = { Home: House, Journal: NotebookText, Recall: History, Library: BookOpen };
+const tabs = {
+  Home: House,
+  Journal: NotebookText,
+  Recall: History,
+  Library: BookOpen,
+  Account: UserRound,
+};
 const tabKeys = Object.keys(tabs) as Tab[];
 export type Tab = keyof typeof tabs;
 
 export function Navigation({ tab, go }: { tab: Tab; go: (tab: Tab) => void }) {
   const { t } = useAppLanguage();
   const tabNames = {
+    Account: t('Account', 'खाता', 'खाते'),
     Home: t('Home', 'होम', 'मुख्य पान'),
     Journal: t('Journal', 'डायरी', 'दैनंदिनी'),
     Recall: t('Recall', 'दोहराएँ', 'उजळणी'),
@@ -51,7 +54,7 @@ export function Navigation({ tab, go }: { tab: Tab; go: (tab: Tab) => void }) {
   const [barWidth, setBarWidth] = useState(0);
   const motion = useSafeMotion();
   const activeIndex = tabKeys.indexOf(tab);
-  const slotWidth = barWidth > 0 ? (barWidth - 24 - 12) / tabKeys.length : 0;
+  const slotWidth = barWidth > 0 ? (barWidth - 24 - 4 * (tabKeys.length - 1)) / tabKeys.length : 0;
   const pillX = useSharedValue(activeIndex);
   const iconPop = useSharedValue(1);
 
@@ -95,7 +98,10 @@ export function Navigation({ tab, go }: { tab: Tab; go: (tab: Tab) => void }) {
             accessibilityState={{ selected: active }}
             onPress={() => go(name)}
             activeOpacity={0.75}
-            style={[styles.tab, mark(name === 'Home' ? 7 : name === 'Recall' ? 1 : 4)]}
+            style={[
+              styles.tab,
+              mark(name === 'Account' ? 6 : name === 'Home' ? 7 : name === 'Recall' ? 1 : 4),
+            ]}
           >
             <Animated.View style={[styles.tabIcon, active && popStyle]}>
               <Icon
@@ -104,7 +110,11 @@ export function Navigation({ tab, go }: { tab: Tab; go: (tab: Tab) => void }) {
                 strokeWidth={active ? 2.3 : 1.65}
               />
             </Animated.View>
-            <Text style={[active ? ui.label : ui.small, { fontSize: 12, lineHeight: 17 }]}>
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[active ? ui.label : ui.small, { fontSize: 11.5, lineHeight: 17 }]}
+            >
               {tabNames[name]}
             </Text>
           </TouchableOpacity>
@@ -164,6 +174,7 @@ function Action({
 
 export function Dashboard({
   lookup,
+  brain,
   book,
   count,
   go,
@@ -174,6 +185,7 @@ export function Dashboard({
   count: number;
   latestEntry?: Entry;
   lookup: () => void;
+  brain: () => void;
   go: (tab: Tab) => void;
   start: (mode: 'direct' | 'guided') => void;
   editCover: () => void;
@@ -283,6 +295,25 @@ export function Dashboard({
             onPress={lookup}
           />
         </View>
+        <TactilePress
+          onPress={brain}
+          style={[ui.row, { backgroundColor: '#183E34', borderRadius: 20, padding: 18 }]}
+        >
+          <Orbit size={24} color="#F7CD89" />
+          <View style={{ flex: 1 }}>
+            <Text style={[ui.label, { color: c.paper }]}>
+              {t('Digital Brain', 'विचारों का नक्शा', 'विचारांचा नकाशा')}
+            </Text>
+            <Text style={[ui.small, { color: c.mist }]}>
+              {t(
+                'Explore connections across your books',
+                'किताबों के बीच संबंध देखें',
+                'पुस्तकांमधील दुवे पहा',
+              )}
+            </Text>
+          </View>
+          <ArrowUpRight color={c.paper} size={18} />
+        </TactilePress>
       </SectionRise>
     </>
   );
@@ -304,7 +335,7 @@ const styles = StyleSheet.create({
     top: 8,
     height: 31,
     borderRadius: 16,
-    backgroundColor: c.mist,
+    backgroundColor: '#DCEBD4',
   },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 58 },
   tabIcon: {

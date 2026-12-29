@@ -1,7 +1,8 @@
+import mongoose from 'mongoose';
 import { paidFetch } from './budget.js';
 import { Router } from 'express';
 import { z } from 'zod';
-import { Book, WordCache, WordEntry } from './models.js';
+import { Book, Reader, WordCache, WordEntry } from './models.js';
 import { languages, speakers } from './languages.js';
 
 const MAYURA_LANGS = new Set(Object.keys(speakers)); // 11 conversational languages supported by mayura:v1
@@ -326,8 +327,14 @@ export function wordLibraryRoutes() {
       example: input.example || undefined,
       stage: 0,
       dueOn: addDaysIso(0),
-    }).save();
-    res.status(201).json(created);
+    });
+    // Serialize new private records against a concurrent account deletion.
+    const saved = await mongoose.connection.transaction(async session => {
+      const result = await Reader.updateOne({ _id: req.owner }, { $inc: { __v: 1 } }, { session });
+      return result.matchedCount ? created.save({ session }) : null;
+    });
+    if (!saved) return res.sendStatus(401);
+    res.status(201).json(saved);
   });
 
   router.patch('/:word', async (req, res) => {

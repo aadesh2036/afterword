@@ -10,7 +10,7 @@ import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { z } from 'zod';
 import { authenticate, authRoutes } from './auth.js';
-import { Book, Connection, Item, Reader, coverColors, coverPatterns, kinds } from './models.js';
+import { Book, Connection, Item, Reader, WordEntry, coverColors, coverPatterns, kinds } from './models.js';
 
 const id = z.string().regex(/^[a-f\d]{24}$/i);
 const text = max => z.string().trim().min(1).max(max);
@@ -133,30 +133,59 @@ export function createApp({ production = false, allowLanHttp = false, corsOrigin
   app.use('/words', wordLibraryRoutes());
 
   app.get('/me', async (req, res) => {
-    res.json(await Reader.findById(req.owner).select('email language currentBook'));
+    res.json(await Reader.findById(req.owner).select('email name weeklyGoal language currentBook'));
   });
 
   app.patch('/me', async (req, res) => {
     const patch = z.strictObject({
+      name: z.string().trim().max(60).optional(),
+      weeklyGoal: z.int().min(1).max(7).optional(),
       language: z.enum(Object.keys(languages)).optional(), currentBook: id.nullable().optional(),
     }).parse(req.body);
     const reader = await mongoose.connection.transaction(async session => {
       if (patch.currentBook && !await touchBook(req.owner, patch.currentBook, session)) return null;
       return Reader.findByIdAndUpdate(req.owner, { $set: patch }, { session, returnDocument: 'after' })
-        .select('email language currentBook');
+        .select('email name weeklyGoal language currentBook');
     });
     return reader ? res.json(reader) : missing(res);
+  });
+
+  app.get('/me/progress', async ({ owner }, res) => {
+    // Let the client group instants by its local calendar, including DST transitions.
+    const [items, words] = await Promise.all([
+      Item.find({ owner, kind: 'reflection' }).select('createdAt -_id').lean(),
+      WordEntry.countDocuments({ owner }),
+    ]);
+    res.json({ dates: items.map(item => item.createdAt.getTime()), words });
+  });
+
+  app.get('/me/ideas', async ({ owner, query }, res) => {
+    const { before } = z.strictObject({ before: id.optional() }).parse(query);
+    const filter = { owner, kind: 'reflection' };
+    if (before) filter._id = { $lt: before };
+    // Return each edge once, on the page containing its left endpoint.
+    const items = await Item.find(filter).sort({ _id: -1 }).limit(101)
+      .select('book chapter createdAt insight.text approved.note original').lean();
+    const nodes = items.slice(0, 100).map(item => ({
+      id: item._id, book: item.book, chapter: item.chapter, createdAt: item.createdAt,
+      insight: item.insight?.text,
+      excerpt: (item.approved?.note || item.original).slice(0, 450),
+    }));
+    const edges = await Connection.find({
+      owner, dismissed: false, left: { $in: nodes.map(node => node.id) },
+    }).select('left right title relation explanation question -_id').lean();
+    res.json({ nodes, edges, next: items.length > 100 ? nodes.at(-1).id : null });
   });
 
   app.post('/books', async (req, res) => {
     const data = bookInput.parse(req.body);
     if (data.cover?.image === null) delete data.cover.image;
     const book = await mongoose.connection.transaction(async session => {
-      const created = await new Book({ ...data, owner: req.owner }).save({ session });
-      await Reader.updateOne({ _id: req.owner }, { currentBook: created._id }, { session });
-      return created;
+      const created = new Book({ ...data, owner: req.owner });
+      const reader = await Reader.updateOne({ _id: req.owner }, { currentBook: created._id }, { session });
+      return reader.matchedCount ? created.save({ session }) : null;
     });
-    res.status(201).json(book);
+    return book ? res.status(201).json(book) : missing(res);
   });
 
   app.get('/books', async (req, res) => {

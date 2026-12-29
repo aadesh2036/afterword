@@ -1,8 +1,9 @@
+import { MotionModal } from './Motion';
 import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useEffect, useState } from 'react';
 import { request, type Entry } from '../services/journal';
-import { Modal, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { ChevronDown, ChevronRight } from 'lucide-react-native';
 import { TactilePress } from './Motion';
 import { Page, ui, palette as c } from './JournalUI';
@@ -195,7 +196,7 @@ export function Connections({ token, bookId }: { token: string; bookId: string }
         </TactilePress>
       )}
       {original && (
-        <Modal onRequestClose={close} animationType="slide">
+        <MotionModal onRequestClose={close} animationType="slide">
           <Page>
             <EntryDetails
               book={{
@@ -208,7 +209,7 @@ export function Connections({ token, bookId }: { token: string; bookId: string }
               back={close}
             />
           </Page>
-        </Modal>
+        </MotionModal>
       )}
     </View>
   );

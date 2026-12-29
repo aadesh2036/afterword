@@ -69,7 +69,7 @@ export type WordEntry = {
   createdAt: string;
 };
 
-export type Reader = { email: string; currentBook: string | null; language: Language };
+export type Reader = { name?: string; weeklyGoal?: number; email: string; currentBook: string | null; language: Language };
 
 export class ApiError extends Error {
   constructor(

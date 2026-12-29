@@ -1001,3 +1001,60 @@ test('Recall creates private idea cards once, schedules each independently and b
   await api.delete(itemPath).set(auth).expect(204);
   assert.equal((await read()).cards.length, 0);
 });
+
+test('profile, credential rotation, private progress, ideas and account removal', async () => {
+  const client = request(createApp());
+  const auth = await account('writer@example.com', client);
+  const other = await account('another@example.com', client);
+  const me = (await client.patch('/me').set(auth).send({ name: ' Ada ', weeklyGoal: 6 }).expect(200)).body;
+  assert.equal(me.name, 'Ada');
+  assert.equal(me.weeklyGoal, 6);
+  await client.patch('/me').set(auth).send({ weeklyGoal: 8 }).expect(400);
+  await client.patch('/me').set(auth).send({ email: 'someone@example.com' }).expect(400);
+  const owner = me._id;
+  const books = [];
+  for (const title of ['A', 'B']) books.push((await client.post('/books').set(auth).send({ title })).body._id);
+  const { Connection, Book, WordEntry } = await import('../src/models.js');
+  const notes = await Item.insertMany(Array.from({ length: 101 }, (_, i) => ({
+    kind: 'reflection', owner, book: books[i % 2], original: 'private original',
+    clientId: crypto.randomUUID(), approved: { language: 'en', note: 'edited' },
+    insight: { text: 'idea', embedding: [0.1] }, language: 'en',
+  })));
+  const link = { owner, books, left: notes[0]._id, right: notes[1]._id, relation: 'shared', title: 'shared', explanation: 'example' };
+  await Connection.create([link, { ...link, right: notes[3]._id, dismissed: true }]);
+  await WordEntry.create({ owner, word: 'hi', normalizedWord: 'hi', sourceLanguage: 'en', targetLanguage: 'en', baseMeaning: 'hello', meaning: 'hello' });
+  const activity = (await client.get('/me/progress').set(auth).expect(200)).body;
+  assert.equal(activity.dates.length, 101);
+  assert.equal(activity.words, 1);
+  assert.deepEqual((await client.get('/me/progress').set(other)).body, { dates: [], words: 0 });
+  assert.deepEqual((await client.get('/me/ideas').set(other)).body, { nodes: [], edges: [], next: null });
+  const first = (await client.get('/me/ideas').set(auth).expect(200)).body;
+  assert.equal(first.nodes.length, 100);
+  assert.equal(first.edges.length, 0);
+  const last = (await client.get('/me/ideas?before=' + first.next).set(auth).expect(200)).body;
+  assert.equal(last.edges.length, 1);
+  assert.equal(last.nodes[0].insight, 'idea');
+  assert.equal(last.nodes[0].excerpt, 'edited');
+  assert.equal(last.nodes[0].original, undefined);
+  assert.equal(last.next, null);
+  const change = { action: 'password', current: password, password: password + ' new' };
+  await client.post('/auth/account').set(auth).send({ ...change, current: 'wrong' }).expect(403);
+  await client.post('/auth/account').set(auth).send({ ...change, password: 'short' }).expect(400);
+  await client.post('/auth/account').set(auth).send(change).expect(204);
+  await client.get('/me').set(auth).expect(401);
+  const login = email => client.post('/auth/login').send({ email, password: change.password });
+  await client.post('/auth/login').send({ email: me.email, password }).expect(401);
+  const updated = { Authorization: 'Bearer ' + (await login(me.email).expect(200)).body.token };
+  const email = { action: 'email', current: change.password, email: 'new@example.com' };
+  await client.post('/auth/account').set(updated).send({ ...email, email: 'another@example.com' }).expect(409);
+  await client.post('/auth/account').set(updated).send(email).expect(204);
+  await client.get('/me').set(updated).expect(401);
+  const final = { Authorization: 'Bearer ' + (await login(email.email).expect(200)).body.token };
+  const remove = { current: change.password, action: 'delete' };
+  await client.post('/auth/account').set(final).send(remove).expect(400);
+  await client.post('/auth/account').set(final).send({ ...remove, confirm: true }).expect(204);
+  await client.get('/me').set(final).expect(401);
+  assert.equal(await Reader.exists({ _id: owner }), null);
+  for (const model of [Item, Book, Session, Connection, WordEntry]) assert.equal(await model.countDocuments({ owner }), 0);
+  await client.get('/me').set(other).expect(200);
+});

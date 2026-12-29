@@ -11,6 +11,7 @@ export default defineConfig({
       allow: [
         '.',
         '../mobile/assets/guide',
+        '../mobile/shared',
         '../mobile/assets/pip.json',
         '../mobile/assets/usePip.ts',
       ],

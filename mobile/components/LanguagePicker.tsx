@@ -1,9 +1,9 @@
+import { MotionModal } from './Motion';
 import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -67,7 +67,7 @@ export function LanguagePicker({ value, change, page, disabled, title }: Props) 
         <ChevronDown size={18} color={c.ink} />
       </TouchableOpacity>
       {open && (
-        <Modal transparent animationType="fade" onRequestClose={close}>
+        <MotionModal transparent animationType="fade" onRequestClose={close}>
           <KeyboardAvoidingView
             style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#132F2570' }}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -184,7 +184,7 @@ export function LanguagePicker({ value, change, page, disabled, title }: Props) 
               </ScrollView>
             </View>
           </KeyboardAvoidingView>
-        </Modal>
+        </MotionModal>
       )}
     </>
   );

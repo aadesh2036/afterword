@@ -1,7 +1,8 @@
+import { MotionModal } from './Motion';
 import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
-import { Alert, Linking, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -195,7 +196,7 @@ export function BookSuggestions({
     categories.length + (mood ? 1 : 0) + (length !== 'any' ? 1 : 0) + (query.trim() ? 1 : 0);
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <MotionModal visible animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
         {/* Header */}
         <View style={styles.header}>
@@ -593,7 +594,7 @@ export function BookSuggestions({
           )}
         </ScrollView>
       </SafeAreaView>
-    </Modal>
+    </MotionModal>
   );
 }
 

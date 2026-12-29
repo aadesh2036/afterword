@@ -1,10 +1,10 @@
+import { MotionModal } from './Motion';
 import { PageGuide } from './PageGuide';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
-  Modal,
   StyleSheet,
   Text,
   View,
@@ -536,9 +536,9 @@ export function ImageCropper({
   return size ? (
     content
   ) : (
-    <Modal visible animationType="slide" onRequestClose={onCancel} statusBarTranslucent>
+    <MotionModal visible animationType="slide" onRequestClose={onCancel} statusBarTranslucent>
       {content}
-    </Modal>
+    </MotionModal>
   );
 }
 

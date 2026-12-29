@@ -65,6 +65,14 @@ Mobile component previews rendered in a browser simulation using sample data.
 
 ![Current web Home with Pip, the selected book and four reading actions](docs/preview/web-home.png)
 
+### Account and Digital Brain
+
+| [Account and progress](docs/preview/web-account.png) | [Digital Brain](docs/preview/web-digital-brain.png) |
+| :---: | :---: |
+| ![Account with a reflection streak, weekly goal and sign-in controls](docs/preview/web-account.png) | ![Interactive idea map with a selected reflection, related books and writing exports](docs/preview/web-digital-brain.png) |
+
+These local web previews use sample data.
+
 ### Reading experience
 
 | Reflect | Review your entry | Recall |
@@ -128,6 +136,8 @@ Scan Metro’s QR code in [Expo Go for SDK 58](https://expo.dev/go?device=true&p
 4. Pick a language to open chat. Type a question, hold the mic and release to send a voice message, or tap **Live**. Each reply uses the passage and up to eight recent exchanges. End the discussion whenever you like. To save a separate thought later, open **Reflect** from Home.
 5. Open **Recall** to review the strongest ideas from your saved reflections. The first visit prepares cards for older entries. **Again** keeps a card due today. **Good** and **Easy** space future reviews farther apart. **Practice all** leaves review dates unchanged.
 6. In **Journal**, expand a chapter or one of the latest five reading dates. Find a specific day, show older dates or switch to **Connections** to see how ideas relate across books. Switch books in **Library**.
+7. Open **Digital Brain** from Home or Journal. Drag to rotate the 3D map and select a dot to see a reflection. Follow the lines to related books. Search for a title or idea, then export the selected thread or your entire collection as a Markdown writing brief. On mobile you can also share the text.
+8. Open **Account** to see your current and longest streaks, set a weekly goal, edit your display name or manage sign-in details. Saving one or more reflections on a local calendar day counts that day once. The weekly goal covers the last seven days. Deleting reflections can change your totals.
 
 ### Live conversation
 
@@ -164,7 +174,10 @@ Send JSON. All private routes require `Authorization: Bearer <token>`. The mobil
 | POST /auth/register | Supply email and password (15–256 characters). Returns 204 for both new and existing addresses. |
 | POST /auth/login | Same fields. Returns a random opaque token and a seven-day absolute expiry. |
 | POST /auth/logout or /auth/logout-all | Revoke the current session or all sessions belonging to this reader. |
-| GET or PATCH /me | Read profile or set a supported reading language and currentBook (owned book ID or null). |
+| GET or PATCH /me | Read your profile or set name, weeklyGoal (1–7 days), reading language and currentBook (owned book ID or null). |
+| GET /me/progress | Reflection timestamps across all books and saved word count. |
+| GET /me/ideas | Up to 100 reflections with excerpts, available summaries and visible connections. Pass the returned next ID as before to continue. |
+| POST /auth/account | Change email or password, or confirm permanent account deletion. Requires the current password and ends the session on success. |
 | POST /reading/dictate-ticket | Exchange an authenticated browser request for a single-use WebSocket ticket. |
 | WS /reading/dictate/:language | [Sarvam Dictate](https://docs.sarvam.ai/api/api-guides-tutorials/dictate/how-to/live-dictation) streams editable turns. Use `auto` for automatic spoken-language detection. Send `end` and wait for `done` before closing. |
 | WS /reading/live/:language | One authenticated utterance per connection. Wait for ready, stream 16 kHz mono signed 16-bit PCM, then receive partial and final captions. |

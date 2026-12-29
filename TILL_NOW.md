@@ -2,9 +2,18 @@
 
 *a companion for the curious mind*
 
-**Updated December 28, 2026** · Sarvam AI Year-End Hackathon · Read More Books track
+**Updated December 29, 2026** · Sarvam AI Year-End Hackathon · Read More Books track
 
 Use this handoff to recover the product decisions, implementation, deployment and recent verification at the beginning of a coding session. The [PRD](PRD.md) is the original product plan. The latest user instructions and actual source code take precedence. The [README](README.md) is the public overview and setup guide. It includes the latest interface previews and feature SVG icons.
+
+## December 29 local changes
+
+The previous deployment described below predates these changes. Deploy the updated API before releasing the clients. No new environment variables, paid model calls or dependencies are needed.
+
+- Both clients now have an Account tab with name, app language, weekly reflection goal, progress and sign-in controls. Email and password changes require the current password and end the active session. Confirmed deletion removes the reader, sessions, books, entries, connections and personal word library in a transaction. The shared vocabulary cache and provider usage accounting remain separate.
+- A streak counts distinct local days with at least one saved reflection across all books. Yesterday's streak stays active until today ends. Removing the last reflection on a date removes that day. The default goal is four active days in a rolling seven-day window.
+- Digital Brain opens from Home and Journal. Each reflection has a node, including reflections awaiting analysis. Edges come from existing, undismissed Connections. The graph projects up to 48 nodes at once. Search, previous/next navigation and the complete Markdown export cover the full paginated collection. A thread includes one idea and its direct connections. Briefs distinguish AI summaries from reflection excerpts of up to 450 characters. Mobile also offers text sharing.
+- Shared code for the local calendar, account controls, 3D projection and exports is in `mobile/shared/`. Run `TZ=America/New_York node mobile/test/reader.test.mjs` with Node 24 for calendar and graph tests. Native touch gestures, folder picking and sharing still need a physical-device check.
 
 ## 1. Product direction
 

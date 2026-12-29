@@ -18,7 +18,7 @@ export type Entry = {
   approved?: { note?: string };
 };
 
-export type Reader = { email: string; currentBook: string | null; language: Language };
+export type Reader = { name?: string; weeklyGoal?: number; email: string; currentBook: string | null; language: Language };
 export type Turn = { reader: string; assistant: string };
 
 export type BookSuggestion = {

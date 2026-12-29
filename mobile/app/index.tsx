@@ -1,3 +1,5 @@
+import { Account } from '../components/Account';
+import { Brain } from '../components/Brain';
 import { PageGuide } from '../components/PageGuide';
 import { useTour } from '../components/tourContext';
 import { Connections } from '../components/Connections';
@@ -6,22 +8,16 @@ import { useAppLanguage } from '../i18n';
 import * as SecureStore from 'expo-secure-store';
 import { Check, UserRound } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Text, View } from 'react-native';
 import { BookInfo, Brand, Heading, Page, ui, palette as c } from '../components/JournalUI';
 import { Recall } from '../components/Recall';
 import { Dashboard, Navigation, type Tab } from '../components/JournalHome';
-import {
-  Account,
-  CreateBook,
-  EntryDetails,
-  JournalEntries,
-  LibraryShelf,
-} from '../components/LibraryViews';
+import { CreateBook, EntryDetails, JournalEntries, LibraryShelf } from '../components/LibraryViews';
 import { BookSuggestions } from '../components/BookSuggestions';
 import { CoverEditor } from '../components/CoverEditor';
 import { WordBubble } from '../components/WordBubble';
 import { WordLibrary } from '../components/WordLibrary';
-import { TactilePress, ToastBanner } from '../components/Motion';
+import { MotionModal, TactilePress, ToastBanner } from '../components/Motion';
 import { AuthView } from '../components/AuthView';
 import { Welcome } from '../components/Welcome';
 import { Reading } from '../components/Reading';
@@ -80,6 +76,8 @@ function ReaderHome() {
   const [adding, setAdding] = useState(false);
   const [welcome, setWelcome] = useState(true);
   const [profile, setProfile] = useState(false);
+  const [brain, setBrain] = useState(false);
+  const [rotating, setRotating] = useState(false);
   const [editingBook, setEditingBook] = useState<Book>();
   const [discoverOpen, setDiscoverOpen] = useState(false);
   const [wordLibOpen, setWordLibOpen] = useState(false);
@@ -100,9 +98,13 @@ function ReaderHome() {
 
   function go(next: Tab) {
     setStep(-1);
-    setTab(next);
-    setAdding(false);
-    setProfile(false);
+    setBrain(false);
+    setRotating(false);
+    setProfile(next === 'Account');
+    if (next !== 'Account') {
+      setTab(next);
+      setAdding(false);
+    }
   }
 
   const [title, setTitle] = useState('');
@@ -300,13 +302,14 @@ function ReaderHome() {
   return (
     <View style={{ flex: 1 }}>
       <Page
-        key={profile ? 'profile' : creating ? 'create' : tab}
+        screen={profile ? 'profile' : brain ? 'brain' : creating ? 'create' : tab}
+        scrollEnabled={!rotating}
         footer={
-          book && !profile && !adding ? (
+          book && !adding ? (
             <>
               <TourControls />
               <View pointerEvents={step >= 0 ? 'none' : 'auto'}>
-                <Navigation tab={tab} go={go} />
+                <Navigation tab={profile ? 'Account' : brain ? 'Journal' : tab} go={go} />
               </View>
             </>
           ) : undefined
@@ -314,7 +317,7 @@ function ReaderHome() {
       >
         <Brand>
           <View style={[ui.row, { gap: 5 }]}>
-            {(profile || creating || tab !== 'Home') && (
+            {!brain && (profile || creating || tab !== 'Home') && (
               <PageGuide
                 page={
                   profile
@@ -331,9 +334,9 @@ function ReaderHome() {
             )}
             {!profile && !creating && (
               <>
-                {tab === 'Home' && <Walkthrough />}
+                {!brain && tab === 'Home' && <Walkthrough />}
                 <WordBubble
-                  hideButton={tab === 'Home'}
+                  hideButton={!brain && tab === 'Home'}
                   open={lookupOpen}
                   setOpen={setLookupOpen}
                   token={data.token}
@@ -357,7 +360,7 @@ function ReaderHome() {
             )}
             <TactilePress
               accessibilityLabel={t('Profile', 'प्रोफ़ाइल', 'प्रोफाइल')}
-              onPress={() => setProfile(!profile)}
+              onPress={() => (profile ? setProfile(false) : go('Account'))}
               style={{
                 ...mark(6),
                 width: 48,
@@ -375,10 +378,17 @@ function ReaderHome() {
         {profile ? (
           <Account
             reader={data.reader}
+            token={data.token}
+            update={(reader) =>
+              setData((prev) => (prev?.token === data.token ? { ...prev, reader } : prev))
+            }
             back={() => setProfile(false)}
-            signOut={() =>
+            exit={(revoked) =>
               run(async () => {
-                await request('/auth/logout', data.token, {}, 'POST');
+                if (!revoked) await request('/auth/logout', data.token, {}, 'POST').catch(() => {});
+                setEmail('');
+                setPassword('');
+                setSignup(false);
                 await SecureStore.deleteItemAsync(key);
                 setTitle('');
                 setAuthor('');
@@ -388,6 +398,16 @@ function ReaderHome() {
                 setData(undefined);
               })
             }
+          />
+        ) : brain ? (
+          <Brain
+            token={data.token}
+            books={data.books}
+            back={() => {
+              setBrain(false);
+              setRotating(false);
+            }}
+            lock={setRotating}
           />
         ) : creating ? (
           <CreateBook
@@ -404,6 +424,7 @@ function ReaderHome() {
           />
         ) : tab === 'Home' ? (
           <Dashboard
+            brain={() => setBrain(true)}
             lookup={() => setLookupOpen(true)}
             book={book}
             count={data.entries.length}
@@ -433,6 +454,7 @@ function ReaderHome() {
           </>
         ) : (
           <JournalEntries
+            brain={() => setBrain(true)}
             key={book._id + ':' + data.entries.length}
             book={book}
             entries={data.entries}
@@ -465,7 +487,7 @@ function ReaderHome() {
           />
         )}
         {selected && book && (
-          <Modal onRequestClose={() => setSelected(undefined)} animationType="slide">
+          <MotionModal onRequestClose={() => setSelected(undefined)} animationType="slide">
             <Page>
               <EntryDetails
                 book={book}
@@ -474,7 +496,7 @@ function ReaderHome() {
                 back={() => setSelected(undefined)}
               />
             </Page>
-          </Modal>
+          </MotionModal>
         )}
         {editingBook && (
           <CoverEditor

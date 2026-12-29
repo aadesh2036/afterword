@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import {
+  Modal,
+  type ModalProps,
   Pressable,
   StyleSheet,
   View,
@@ -25,6 +27,11 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+
+export function MotionModal({ animationType, ...props }: ModalProps) {
+  const reduced = useReducedMotion();
+  return <Modal {...props} animationType={reduced ? 'none' : animationType} />;
+}
 
 export const SPRING_TACTILE = { damping: 18, stiffness: 320, mass: 0.7 };
 export const SPRING_SOFT = { damping: 22, stiffness: 200, mass: 0.9 };
@@ -61,15 +68,9 @@ export function TactilePress({
   hitSlop?: number;
 }) {
   const motion = useSafeMotion();
-  const [pressed, setPressed] = useState(false);
+  const scale = useSharedValue(1);
   const animated = useAnimatedStyle(() => ({
-    transform: [
-      {
-        scale: motion
-          ? withSpring(pressed && !disabled ? scaleTo : 1, pressed ? SPRING_SNAP : SPRING_TACTILE)
-          : 1,
-      },
-    ],
+    transform: [{ scale: motion && !disabled ? scale.value : 1 }],
   }));
 
   // Let the outer touch target occupy its share of a row of controls.
@@ -84,8 +85,12 @@ export function TactilePress({
       hitSlop={hitSlop}
       disabled={disabled}
       onPress={onPress}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
+      onPressIn={() => {
+        if (motion) scale.set(withTiming(scaleTo, { duration: 85 }));
+      }}
+      onPressOut={() => {
+        scale.set(motion ? withSpring(1, SPRING_TACTILE) : 1);
+      }}
     >
       <Animated.View style={[style, animated]}>{children}</Animated.View>
     </Pressable>
@@ -156,9 +161,10 @@ export function RecallFlipCard({
       return;
     }
     progress.value = withSpring(revealed ? 1 : 0, {
-      damping: 18,
-      stiffness: 170,
-      mass: 0.9,
+      damping: 24,
+      stiffness: 210,
+      mass: 0.8,
+      overshootClamping: true,
     });
   }, [motion, progress, revealed]);
 
@@ -186,7 +192,10 @@ export function RecallFlipCard({
         pointerEvents={revealed ? 'none' : 'auto'}
         accessibilityElementsHidden={revealed}
         importantForAccessibility={revealed ? 'no-hide-descendants' : 'auto'}
-        style={[frontStyle, revealed ? { position: 'absolute', left: 0, right: 0, top: 0 } : undefined]}
+        style={[
+          frontStyle,
+          revealed ? { position: 'absolute', left: 0, right: 0, top: 0 } : undefined,
+        ]}
       >
         {front}
       </Animated.View>
@@ -194,7 +203,10 @@ export function RecallFlipCard({
         pointerEvents={revealed ? 'auto' : 'none'}
         accessibilityElementsHidden={!revealed}
         importantForAccessibility={!revealed ? 'no-hide-descendants' : 'auto'}
-        style={[backStyle, !revealed ? { position: 'absolute', left: 0, right: 0, top: 0 } : undefined]}
+        style={[
+          backStyle,
+          !revealed ? { position: 'absolute', left: 0, right: 0, top: 0 } : undefined,
+        ]}
       >
         {back}
       </Animated.View>
@@ -219,7 +231,7 @@ export function AnimatedMeter({
   radius?: number;
 }) {
   const motion = useSafeMotion();
-  const value = useSharedValue(Math.max(0, Math.min(1, progress)));
+  const value = useSharedValue(motion ? 0 : Math.max(0, Math.min(1, progress)));
 
   useEffect(() => {
     const clamped = Math.max(0, Math.min(1, progress));
@@ -262,10 +274,9 @@ export function ShelfSlide({
   return (
     <Animated.View
       entering={FadeInRight.duration(260)
-        .delay(capped * 42)
-        .springify()
-        .damping(20)
-        .stiffness(240)
+        .delay(capped * 30)
+        .withInitialValues({ transform: [{ translateX: 14 }] })
+        .easing(Easing.out(Easing.cubic))
         .reduceMotion(ReduceMotion.System)}
       style={style}
     >
@@ -288,11 +299,10 @@ export function SectionRise({
 }) {
   return (
     <Animated.View
-      entering={FadeInDown.duration(300)
-        .delay(delay)
-        .springify()
-        .damping(22)
-        .stiffness(240)
+      entering={FadeInDown.duration(255)
+        .delay(Math.min(delay, 150))
+        .withInitialValues({ transform: [{ translateY: 10 }] })
+        .easing(Easing.out(Easing.cubic))
         .reduceMotion(ReduceMotion.System)}
       style={style}
     >
@@ -391,11 +401,7 @@ export function PulseRings({
     const wave = (delayMs: number) =>
       withDelay(
         delayMs,
-        withRepeat(
-          withTiming(1, { duration: 1500, easing: Easing.out(Easing.cubic) }),
-          -1,
-          false,
-        ),
+        withRepeat(withTiming(1, { duration: 1500, easing: Easing.out(Easing.cubic) }), -1, false),
       );
     r1.value = wave(0);
     r2.value = wave(750);
@@ -460,7 +466,8 @@ export function ToastBanner({
       exiting={FadeOut.duration(180).reduceMotion(ReduceMotion.System)}
       style={{
         position: 'absolute',
-        top: 14,
+        top: 48,
+        maxWidth: '92%',
         alignSelf: 'center',
         zIndex: 40,
         flexDirection: 'row',
@@ -480,6 +487,7 @@ export function ToastBanner({
       {icon}
       <Animated.Text
         style={{
+          flexShrink: 1,
           color: textColor,
           fontFamily: 'NunitoBold',
           fontSize: 14,

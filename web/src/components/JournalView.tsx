@@ -5,6 +5,7 @@ import {
   LibraryBig,
   Link2,
   NotebookText,
+  Orbit,
   PenLine,
   Search,
 } from 'lucide-react';
@@ -17,11 +18,12 @@ type Props = {
   token: string;
   book: Book;
   entries: Entry[];
+  onBrain: () => void;
   onReflect: () => void;
   onOpenEntry: (e: Entry) => void;
 };
 
-export function JournalView({ book, token, entries, onOpenEntry, onReflect }: Props) {
+export function JournalView({ book, token, entries, onBrain, onOpenEntry, onReflect }: Props) {
   const { t, locale } = useAppLanguage();
   const [links, setLinks] = useState(false);
   const [query, setQuery] = useState('');
@@ -78,6 +80,11 @@ export function JournalView({ book, token, entries, onOpenEntry, onReflect }: Pr
           {t('New reflection', 'नया विचार', 'नवा विचार')}
         </button>
       </header>
+      <button className="brain-link" onClick={onBrain}>
+        <Orbit size={23} />
+        <strong>{t('Digital Brain', 'विचारों का नक्शा', 'विचारांचा नकाशा')}</strong>
+        <ChevronRight size={18} />
+      </button>
       <div className="flex p-1 rounded-2xl bg-cream text-sm font-bold">
         {[false, true].map((value) => (
           <button

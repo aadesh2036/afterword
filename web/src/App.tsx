@@ -1,8 +1,10 @@
+import { Account } from './components/Account';
+import { Brain } from './components/Brain';
 import { PageGuide } from './components/PageGuide';
 import { JournalView } from './components/JournalView';
 import { RecallView } from './components/RecallView';
 import { Walkthrough } from './components/Walkthrough';
-import { useAppLanguage, AppLanguageButton } from './i18n';
+import { useAppLanguage } from './i18n';
 import { Brand } from './components/Brand';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -12,7 +14,7 @@ import {
   Check,
   Home,
   List,
-  LogOut,
+  Orbit,
   NotebookText,
   Palette,
   History,
@@ -40,7 +42,7 @@ import { WelcomeAuth } from './components/WelcomeAuth';
 import { WordBubble, WordLibraryModal } from './components/WordTools';
 
 const TOKEN_KEY = 'afterword.web.session';
-type Tab = 'Home' | 'Library' | 'Journal' | 'Recall';
+type Tab = 'Home' | 'Library' | 'Journal' | 'Recall' | 'Account' | 'Brain';
 type LibraryState = {
   token: string;
   reader: Reader;
@@ -66,6 +68,8 @@ async function loadLibrary(token: string): Promise<LibraryState> {
 export function App() {
   const { t } = useAppLanguage();
   const tabNames = {
+    Account: t('Account', 'खाता', 'खाते'),
+    Brain: t('Digital Brain', 'विचारों का नक्शा', 'विचारांचा नकाशा'),
     Home: t('Home', 'होम', 'मुख्य पान'),
     Journal: t('Journal', 'डायरी', 'दैनंदिनी'),
     Recall: t('Recall', 'दोहराएँ', 'उजळणी'),
@@ -81,7 +85,7 @@ export function App() {
   const [wordsOpen, setWordsOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<Book>();
   const [selectedEntry, setSelectedEntry] = useState<Entry>();
-  const [profileOpen, setProfileOpen] = useState(false);
+  const previousTab = useRef<Tab>('Home');
   const [toast, setToast] = useState('');
   const [notice, setNotice] = useState('');
   const toastTimer = useRef<number | undefined>(undefined);
@@ -120,12 +124,12 @@ export function App() {
     go('Home');
   }
 
-  async function signOut() {
+  async function signOut(revoked: boolean) {
     if (!data) return;
-    await request('/auth/logout', data.token, {}, 'POST').catch(() => {});
+    if (!revoked) await request('/auth/logout', data.token, {}, 'POST').catch(() => {});
     localStorage.removeItem(TOKEN_KEY);
     setData(undefined);
-    setProfileOpen(false);
+    go('Home');
     setNewTitle('');
     setNewAuthor('');
     setNewOrg('date');
@@ -135,6 +139,7 @@ export function App() {
   }
 
   function go(next: Tab) {
+    if (tab !== 'Account' && tab !== 'Brain') previousTab.current = tab;
     setCreating(false);
     setTab(next);
   }
@@ -327,6 +332,7 @@ export function App() {
     { id: 'Journal', icon: NotebookText },
     { id: 'Recall', icon: History },
     { id: 'Library', icon: BookOpen },
+    { id: 'Account', icon: UserRound },
   ];
 
   return (
@@ -338,20 +344,28 @@ export function App() {
           </button>
           {book && (
             <nav className="hidden md:flex items-center gap-1">
-              {navItems.map(({ id, icon: Icon }) => (
-                <button
-                  key={id}
-                  onClick={() => go(id)}
-                  aria-current={!creating && tab === id ? 'page' : undefined}
-                >
-                  <Icon size={18} />
-                  {tabNames[id]}
-                </button>
-              ))}
+              {navItems
+                .filter((item) => item.id !== 'Account')
+                .map(({ id, icon: Icon }) => (
+                  <button
+                    key={id}
+                    onClick={() => go(id)}
+                    aria-current={
+                      !creating && (tab === id || (tab === 'Brain' && id === 'Journal'))
+                        ? 'page'
+                        : undefined
+                    }
+                  >
+                    <Icon size={18} />
+                    {tabNames[id]}
+                  </button>
+                ))}
             </nav>
           )}
           <div className="flex gap-2 items-center">
-            {!showCreate && tab === 'Home' ? (
+            {tab === 'Account' ? (
+              <PageGuide page="profile" />
+            ) : tab === 'Brain' ? null : !showCreate && tab === 'Home' ? (
               <Walkthrough />
             ) : (
               <PageGuide
@@ -369,7 +383,7 @@ export function App() {
             {book && (
               <>
                 <WordBubble
-                  hideButton={tab === 'Home'}
+                  hideButton={tab === 'Home' || tab === 'Account'}
                   open={lookupOpen}
                   setOpen={setLookupOpen}
                   token={data.token}
@@ -393,17 +407,31 @@ export function App() {
             )}
             <button
               type="button"
-              onClick={() => setProfileOpen(true)}
-              className="h-11 w-11 rounded-full bg-mist flex items-center justify-center text-forest"
+              onClick={() => go('Account')}
+              aria-current={tab === 'Account' ? 'page' : undefined}
+              className={`account-tab h-11 min-w-11 rounded-full bg-mist ${showCreate ? 'flex' : 'hidden md:flex'} items-center justify-center gap-2 text-forest aria-[current]:bg-forest aria-[current]:text-ivory`}
               aria-label={t('Account', 'खाता', 'खाते')}
             >
               <UserRound size={20} />
+              <span className="hidden lg:inline font-bold">{tabNames.Account}</span>
             </button>
           </div>
         </div>
       </header>
       <main className="w-full max-w-6xl mx-auto px-4 sm:px-8 pt-5 md:pt-9 pb-28 md:pb-12">
-        {showCreate ? (
+        {tab === 'Account' ? (
+          <Account
+            reader={data.reader}
+            token={data.token}
+            update={(reader) =>
+              setData((prev) => (prev?.token === data.token ? { ...prev, reader } : prev))
+            }
+            exit={signOut}
+            back={() => go(previousTab.current)}
+          />
+        ) : tab === 'Brain' && book ? (
+          <Brain token={data.token} books={data.books} back={() => go(previousTab.current)} />
+        ) : showCreate ? (
           <form onSubmit={createBook} className="new-book animate-rise max-w-xl mx-auto space-y-4">
             <div>
               <h1 className="text-3xl font-bold text-ink">
@@ -572,6 +600,7 @@ export function App() {
             book={book}
             entries={data.entries}
             onReflect={() => setMode('direct')}
+            onBrain={() => go('Brain')}
             onOpenEntry={setSelectedEntry}
           />
         ) : (
@@ -582,13 +611,29 @@ export function App() {
             onReflect={() => setMode('direct')}
           />
         )}
+        {!showCreate && tab === 'Home' && (
+          <button className="brain-link" onClick={() => go('Brain')}>
+            <Orbit size={25} />
+            <span>
+              <strong>{tabNames.Brain}</strong>
+              <small>
+                {t(
+                  'Explore connections across your books',
+                  'किताबों के बीच संबंध देखें',
+                  'पुस्तकांमधील दुवे पहा',
+                )}
+              </small>
+            </span>
+            <span aria-hidden>↗</span>
+          </button>
+        )}
       </main>
 
       {/* Mobile Bottom Nav */}
       {!showCreate && (
-        <nav className="md:hidden fixed inset-x-0 bottom-0 z-20 flex bg-ivory border-t border-cream px-2 py-1.5">
+        <nav className="mobile-tabs md:hidden fixed inset-x-0 bottom-0 z-20 flex bg-ivory border-t border-cream px-2 py-1.5">
           {navItems.map(({ id, icon: Icon }) => {
-            const active = tab === id;
+            const active = tab === id || (tab === 'Brain' && id === 'Journal');
             return (
               <button
                 key={id}
@@ -736,33 +781,6 @@ export function App() {
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#F6E2DD] px-4 py-2.5 text-sm font-bold text-clay-deep"
             >
               <Trash2 className="h-4 w-4" /> {t('Delete reflection', 'विचार हटाएँ', 'विचार हटवा')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {profileOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/55 p-4">
-          <div className="animate-rise w-full max-w-sm rounded-[28px] bg-paper p-6 space-y-4 text-center">
-            <div className="mx-auto h-16 w-16 rounded-full bg-mist flex items-center justify-center text-forest">
-              <UserRound className="h-8 w-8" />
-            </div>
-            <p className="font-bold text-ink break-all">{data.reader.email}</p>
-            <PageGuide page="profile" />
-            <AppLanguageButton />
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              className="w-full h-12 rounded-2xl bg-forest text-ivory font-bold flex items-center justify-center gap-2"
-            >
-              <LogOut className="h-4 w-4" /> {t('Sign out', 'साइन आउट करें', 'बाहेर पडा')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setProfileOpen(false)}
-              className="w-full h-11 rounded-2xl bg-mist font-bold text-ink"
-            >
-              {t('Close', 'बंद करें', 'बंद करा')}
             </button>
           </div>
         </div>

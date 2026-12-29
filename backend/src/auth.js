@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { createHash, randomBytes } from 'node:crypto';
 import { billingOwner } from './budget.js';
 import { EventEmitter } from 'node:events';
@@ -6,7 +7,7 @@ import argon2 from 'argon2';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { Reader, Session } from './models.js';
+import { Reader, Session, Item, Book, Connection, WordEntry } from './models.js';
 
 export const sessionEvents = new EventEmitter();
 let hashing = 0;
@@ -85,11 +86,62 @@ export function authRoutes(production) {
     if (!valid || !reader) return res.status(401).json({ error: 'Invalid credentials' });
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + 7 * 86400000);
-    await Session.updateOne({ _id: reader._id }, {
-      $setOnInsert: { owner: reader._id }, $set: { digest: digest(token), expiresAt },
-    }, { upsert: true });
+    const issued = await mongoose.connection.transaction(async session => {
+      // Do not issue a session if credentials changed during Argon2 verification.
+      const result = await Reader.updateOne(
+        { _id: reader._id, email, passwordHash: reader.passwordHash },
+        { $inc: { __v: 1 } }, { session },
+      );
+      if (!result.matchedCount) return false;
+      await Session.updateOne({ _id: reader._id }, {
+        $setOnInsert: { owner: reader._id }, $set: { digest: digest(token), expiresAt },
+      }, { upsert: true, session });
+      return true;
+    });
+    if (!issued) return unauthorized(res);
     sessionEvents.emit('rotate', String(reader._id), digest(token));
     res.json({ token, expiresAt });
+  });
+
+  const sensitive = rateLimit({
+    windowMs: 900000, limit: 10, keyGenerator: req => String(req.owner),
+    standardHeaders: 'draft-8', legacyHeaders: false,
+  });
+  router.post('/account', authenticate, sensitive, async (req, res) => {
+    const { owner } = req;
+    const current = z.string().min(1).max(256);
+    const change = z.discriminatedUnion('action', [
+      z.strictObject({ action: z.literal('email'), current, email: credentials.shape.email }),
+      z.strictObject({ action: z.literal('password'), current, password: credentials.shape.password }),
+      z.strictObject({ action: z.literal('delete'), current, confirm: z.literal(true) }),
+    ]).parse(req.body);
+    const reader = await Reader.findById(owner).select('+passwordHash');
+    if (!reader) return unauthorized(res);
+    const verified = await checkPasswordCapacity(res, async () => {
+      if (!await argon2.verify(reader.passwordHash, change.current)) return false;
+      return change.action === 'password' ? argon2.hash(change.password, hashOptions) : true;
+    });
+    if (verified === undefined) return;
+    if (!verified) return res.status(403).json({ error: 'Incorrect current password' });
+    const changed = await mongoose.connection.transaction(async session => {
+      const revoked = await Session.deleteOne({
+        owner, digest: req.sessionDigest, expiresAt: { $gt: new Date() },
+      }, { session });
+      if (!revoked.deletedCount) return false;
+      if (change.action === 'delete') {
+        await Reader.deleteOne({ _id: owner }, { session });
+        for (const model of [Book, Item, WordEntry, Connection, Session]) {
+          await model.deleteMany({ owner }, { session });
+        }
+      } else {
+        const patch = change.action === 'email' ? { email: change.email } : { passwordHash: verified };
+        await Reader.updateOne({ _id: owner }, { $set: patch }, { session });
+      }
+      return true;
+    });
+    if (!changed) return unauthorized(res);
+    sessionEvents.emit('rotate', String(owner), null);
+    res.sendStatus(204);
   });
 
   async function revoke(req) {

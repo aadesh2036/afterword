@@ -1,10 +1,11 @@
+import { MotionModal } from './components/Motion';
 import { Pip } from './components/Pip';
 import { useAudioPlayer } from 'expo-audio';
 import { pageAudio } from './constants/pageAudio';
 import { Headphones } from 'lucide-react-native';
 import scripts from './assets/guide/pages.json';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import { ArrowRight, Check, Languages, X } from 'lucide-react-native';
@@ -161,7 +162,7 @@ export function AppLanguageButton() {
           {t('App language', 'ऐप की भाषा', 'ॲपची भाषा')} · {names[locale]}
         </Text>
       </Pressable>
-      <Modal visible={open} onRequestClose={close} animationType="slide">
+      <MotionModal visible={open} onRequestClose={close} animationType="slide">
         <Choices
           current={locale}
           close={close}
@@ -170,7 +171,7 @@ export function AppLanguageButton() {
             close();
           }}
         />
-      </Modal>
+      </MotionModal>
     </>
   );
 }

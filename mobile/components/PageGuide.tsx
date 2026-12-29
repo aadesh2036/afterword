@@ -1,5 +1,6 @@
+import { MotionModal } from './Motion';
 import { useState } from 'react';
-import { Keyboard, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native';
 import { Headphones, Check } from 'lucide-react-native';
 import { useAppLanguage } from '../i18n';
 import { pageAudio } from '../constants/pageAudio';
@@ -42,7 +43,7 @@ export function PageGuide({
         <Headphones color={c.forest} size={21} />
       </Pressable>
       {open && (
-        <Modal transparent animationType="fade" onRequestClose={close}>
+        <MotionModal transparent animationType="fade" onRequestClose={close}>
           <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#10281C55' }}>
             <Pressable accessible={false} style={{ flex: 1 }} onPress={close} />
             <ScrollView
@@ -92,7 +93,7 @@ export function PageGuide({
               </View>
             </ScrollView>
           </View>
-        </Modal>
+        </MotionModal>
       )}
     </>
   );

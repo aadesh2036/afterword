@@ -13,17 +13,14 @@ import {
   TouchableOpacity,
   View,
   StyleSheet,
-  type StyleProp,
-  type ViewStyle,
   useWindowDimensions,
 } from 'react-native';
-import Animated, { FadeInDown, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Palette } from 'lucide-react-native';
 import { theme } from '../constants/theme';
 import type { Book } from '../services/journal';
 import { BookCover } from './BookCover';
-import { TactilePress } from './Motion';
+import { SectionRise, TactilePress } from './Motion';
 
 export const palette = {
   ...theme.colors,
@@ -59,7 +56,14 @@ export const ui = StyleSheet.create({
   label: { fontFamily: theme.fonts.heading, fontSize: 17, color: c.ink },
   body: { fontFamily: theme.fonts.body, fontSize: 17, lineHeight: 24, color: c.ink },
   small: { fontFamily: theme.fonts.body, fontSize: 15, lineHeight: 21, color: c.secondary },
-  panel: { padding: 18, borderRadius: 18, backgroundColor: c.paper, gap: 12 },
+  panel: {
+    padding: 18,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: '#EAE8DC',
+    backgroundColor: c.paper,
+    gap: 12,
+  },
   button: {
     minHeight: 54,
     paddingVertical: 13,
@@ -106,35 +110,17 @@ export function useMotionEnabled() {
   return enabled;
 }
 
-export function FadeIn({
-  children,
-  delay = 0,
-  style,
-}: {
-  children: ReactNode;
-  delay?: number;
-  style?: StyleProp<ViewStyle>;
-}) {
-  return (
-    <Animated.View
-      entering={FadeInDown.duration(260)
-        .delay(delay)
-        .springify()
-        .damping(22)
-        .stiffness(240)
-        .reduceMotion(ReduceMotion.System)}
-      style={style}
-    >
-      {children}
-    </Animated.View>
-  );
-}
+export const FadeIn = SectionRise;
 
 export function Page({
   children,
   footer,
   header,
+  screen,
+  scrollEnabled = true,
 }: {
+  screen?: string;
+  scrollEnabled?: boolean;
   children: ReactNode;
   footer?: ReactNode;
   header?: ReactNode;
@@ -162,7 +148,8 @@ export function Page({
         {header}
         <ScrollView
           ref={scroll}
-          scrollEnabled={step < 0}
+          key={screen}
+          scrollEnabled={scrollEnabled && step < 0}
           style={{ flex: 1 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"

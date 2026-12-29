@@ -1,9 +1,9 @@
+import { MotionModal } from './Motion';
 import { PageGuide } from './PageGuide';
 import { useAppLanguage } from '../i18n';
 import { useState } from 'react';
 import {
   Alert,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -138,7 +138,7 @@ export function WordLibrary({
   const masteredCount = words.filter((w) => w.stage >= 3).length;
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <MotionModal visible animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
         {/* Header */}
         <View style={styles.header}>
@@ -500,7 +500,7 @@ export function WordLibrary({
           )}
         </ScrollView>
       </SafeAreaView>
-    </Modal>
+    </MotionModal>
   );
 }
 
